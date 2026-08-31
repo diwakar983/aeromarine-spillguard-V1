@@ -112,14 +112,16 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
               if (y < minY) minY = y;
               if (y > maxY) maxY = y;
 
+              // Solid smooth light silver/white mask for detected oil slick
               mData[pIdx] = 230;
               mData[pIdx + 1] = 238;
               mData[pIdx + 2] = 245;
               mData[pIdx + 3] = 255;
             } else {
-              mData[pIdx] = Math.round(data[pIdx] * 0.4);
-              mData[pIdx + 1] = Math.round(data[pIdx + 1] * 0.4);
-              mData[pIdx + 2] = Math.round(data[pIdx + 2] * 0.4);
+              // Preserve original SAR speckle radar texture
+              mData[pIdx] = data[pIdx];
+              mData[pIdx + 1] = data[pIdx + 1];
+              mData[pIdx + 2] = data[pIdx + 2];
               mData[pIdx + 3] = 255;
             }
           }

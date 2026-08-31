@@ -151,19 +151,16 @@ class AIEngine:
         confidence = 0.964 if spill_detected else 0.42
         confidence_pct = round(confidence * 100, 1)
 
-        # Generate precision transparent RGBA overlay for image viewer
-        rgba_mask = np.zeros((h, w, 4), dtype=np.uint8)
-        if pred_mask is not None and np.any(pred_mask > 0):
-            # Highlight detected spill pixels in glowing semi-transparent rose (Alpha 160)
-            rgba_mask[pred_mask > 0] = [225, 29, 72, 160]
-            # Draw crisp outer contour in bright neon rose
-            try:
-                contours, _ = cv2.findContours((pred_mask * 255).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                cv2.drawContours(rgba_mask, contours, -1, (255, 80, 110, 255), 2)
-            except Exception:
-                pass
+        # Generate high-contrast segmented overlay with light silver-white spill on original radar speckle
+        if len(orig_img.shape) == 2:
+            segmented_img = cv2.cvtColor(orig_img, cv2.COLOR_GRAY2BGR)
+        else:
+            segmented_img = orig_img.copy()
 
-        _, mask_png = cv2.imencode('.png', rgba_mask)
+        if pred_mask is not None and np.any(pred_mask > 0):
+            segmented_img[pred_mask > 0] = [230, 238, 245]
+
+        _, mask_png = cv2.imencode('.png', segmented_img)
         mask_base64 = f"data:image/png;base64,{base64.b64encode(mask_png).decode('utf-8')}"
 
         return {
