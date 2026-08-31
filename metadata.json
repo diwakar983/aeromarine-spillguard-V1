@@ -1,0 +1,6 @@
+{
+  "name": "AeroMarine SpillGuard: Satellite SAR Oil Spill & AIS Vessel Attribution System",
+  "description": "NTRO automated pipeline for marine oil spill detection from Sentinel-1 SAR & EO satellite imagery, metocean hindcast drift tracking, and AIS vessel correlation for culprit identification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
