@@ -151,6 +151,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showHindcastDrawer, setShowHindcastDrawer] = useState(false);
   const [showLeftSidebar, setShowLeftSidebar] = useState(false);
   const [showRightSidebar, setShowRightSidebar] = useState(false);
+  const [pipelineStep, setPipelineStep] = useState<'00' | '01' | '02' | '03' | '04' | '05'>('00');
   const [layerOpacity, setLayerOpacity] = useState<number>(88);
 
   // Popover refs & outside-click/escape handlers for Map overlay controls
@@ -1759,292 +1760,427 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
       </div>
 
-      {/* Right Sidebar: Investigation Rail & Certified Chain of Evidence */}
+      {/* Right Sidebar: SagarNet 5-Step Intelligence Investigation Pipeline */}
       {showRightSidebar && (
-        <aside className={`w-80 md:w-88 lg:w-[380px] xl:w-[410px] border border-white/[0.08] bg-[#121A23] rounded-[18px] p-3.5 overflow-y-auto flex flex-col gap-3 shrink-0 z-20 shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all duration-200 ${isDemoMode ? 'ring-1 ring-cyan-500/30' : ''}`}>
-          {/* 1. CASE STATUS & INVESTIGATION HEADER */}
-          <div className="bg-[#0B1118] p-3 rounded-[14px] border border-white/[0.08] space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[9px] font-mono text-slate-400 uppercase tracking-wider font-semibold">
-                Investigation Status
+        <aside className={`w-84 md:w-96 lg:w-[410px] xl:w-[430px] border border-white/[0.08] bg-[#0E151E] rounded-[18px] p-3.5 overflow-y-auto flex flex-col gap-3 shrink-0 z-20 shadow-[0_8px_32px_rgba(0,0,0,0.6)] transition-all duration-200 ${isDemoMode ? 'ring-1 ring-cyan-500/30' : ''}`}>
+          {/* Top Orientation & Title Banner */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10px] font-mono">
+              <span className="text-cyan-400 font-bold uppercase tracking-wider">
+                {pipelineStep === '00' ? 'ORIENTATION' : `PIPELINE STEP ${pipelineStep}`}
               </span>
-              <span className="text-[9px] font-mono text-rose-300 bg-rose-950/80 px-2.5 py-0.5 rounded-full border border-rose-700/60 font-bold flex items-center gap-1.5 shadow-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
-                PROSECUTION READY
+              <span className="text-slate-400 font-medium">
+                {pipelineStep === '00' ? '0/5 Complete' : `${parseInt(pipelineStep, 10)}/5 Complete`}
               </span>
             </div>
+            <h2 className="text-base md:text-lg font-bold text-white tracking-tight">
+              {pipelineStep === '00' && 'Case overview'}
+              {pipelineStep === '01' && '01 Detection · SAR Analysis'}
+              {pipelineStep === '02' && '02 Origin · RK4 Hindcast'}
+              {pipelineStep === '03' && '03 Vessels · AIS Attribution'}
+              {pipelineStep === '04' && '04 Evidence · Legal Chain'}
+              {pipelineStep === '05' && '05 Report · Certified Dossier'}
+            </h2>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {pipelineStep === '00' && 'Everything the satellite, the ocean model and AIS agree on — on one map.'}
+              {pipelineStep === '01' && 'Satellite radar backscatter segmentation and oil capillary wave damping quantification.'}
+              {pipelineStep === '02' && '4th-order Runge-Kutta reverse advection trajectory from spill centroid to release locus.'}
+              {pipelineStep === '03' && 'Spatio-temporal AIS candidate ranking, dark transponder gaps, and speed anomalies.'}
+              {pipelineStep === '04' && 'Multi-tier evidentiary corroboration conforming to MARPOL 73/78 & UNCLOS Article 220.'}
+              {pipelineStep === '05' && 'Cryptographically signed prosecution package for coastal state enforcement.'}
+            </p>
+          </div>
 
-            <div className="flex items-baseline justify-between border-t border-white/[0.04] pt-1.5 font-mono">
-              <div>
-                <span className="text-white font-bold text-xs font-mono tracking-tight">{incident.name}</span>
-                <div className="text-[10px] text-slate-400">ID: {incident.id}</div>
+          {/* Evidence Strength Ladder (Tier 1-4) */}
+          <div className="bg-[#141D28] p-2.5 rounded-[12px] border border-white/[0.06] space-y-1.5">
+            <div className="flex items-center justify-between text-[9px] font-mono text-slate-400">
+              <span className="uppercase font-semibold tracking-wider">EVIDENCE STRENGTH</span>
+              <span className="text-cyan-300 font-bold">Tier 3 of 4 · Actionable</span>
+            </div>
+            <div className="grid grid-cols-4 gap-1 text-[8.5px] font-mono font-semibold text-center">
+              <div className="py-1 px-1 rounded bg-emerald-950/80 border border-emerald-500/60 text-emerald-300">
+                T1 Slick
               </div>
-              <div className="text-right">
-                <div className={`text-sm md:text-base font-bold text-rose-400 ${isDemoMode ? 'metric-lg text-rose-300' : ''}`}>
-                  {incident.vessels[0]?.attributionScore || 92}%
-                </div>
-                <div className="text-[9px] text-slate-400 uppercase font-semibold">Attribution</div>
+              <div className="py-1 px-1 rounded bg-amber-950/80 border border-amber-500/60 text-amber-300">
+                T2 Suspect
+              </div>
+              <div className="py-1 px-1 rounded bg-purple-950/80 border border-purple-500/60 text-purple-300">
+                T3 Anomaly
+              </div>
+              <div className="py-1 px-1 rounded bg-[#0A1017] border border-white/[0.08] text-slate-500">
+                T4 ORB Match
               </div>
             </div>
           </div>
 
-          {/* 2. CHAIN OF EVIDENCE 4-STAGE CHECKPOINT TRACKER */}
-          <div className="bg-[#0B1118] p-3 rounded-[14px] border border-white/[0.08] space-y-2">
-            <div className="flex items-center justify-between border-b border-white/[0.06] pb-1.5">
-              <span className="text-[10px] font-bold text-slate-200 uppercase tracking-wider font-mono flex items-center gap-1.5">
-                <Shield className="w-3.5 h-3.5 text-cyan-400" />
-                Chain of Evidence
-              </span>
-              <span className="text-[9px] font-mono text-cyan-300 font-semibold">
-                4 / 4 Complete
-              </span>
-            </div>
-
-            {/* Checkpoint Stepper */}
-            <div className="space-y-2 pt-1 font-mono text-[10px]">
-              {/* Stage 1: Detection */}
-              <div className="flex items-start gap-2 relative">
-                <div className="w-4 h-4 rounded-full bg-emerald-950 border border-emerald-600 text-emerald-400 flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">
-                  ✓
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-white text-[11px]">1. SAR Detection</span>
-                    <span className="text-[9px] text-emerald-400 font-semibold">VERIFIED</span>
-                  </div>
-                  <div className="text-slate-400 text-[10px]">
-                    {incident.satellite.sensorType} • {incident.geometry.areaKm2} km² ({incident.geometry.estimatedVolumeM3.toLocaleString()} m³)
-                  </div>
-                </div>
-              </div>
-
-              {/* Stage 2: Hydrodynamic Hindcast */}
-              <div className="flex items-start gap-2 relative">
-                <div className="w-4 h-4 rounded-full bg-emerald-950 border border-emerald-600 text-emerald-400 flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">
-                  ✓
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-white text-[11px]">2. Drift Hindcast</span>
-                    <span className="text-[9px] text-cyan-400 font-semibold">CONVERGED</span>
-                  </div>
-                  <div className="text-slate-400 text-[10px]">
-                    Origin T - {incident.hindcastOrigin.hoursAgo}h • ±{incident.hindcastOrigin.confidenceRadiusKm} km ellipse
-                  </div>
-                </div>
-              </div>
-
-              {/* Stage 3: AIS Spatio-Temporal Correlation */}
-              <div className="flex items-start gap-2 relative">
-                <div className="w-4 h-4 rounded-full bg-emerald-950 border border-emerald-600 text-emerald-400 flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">
-                  ✓
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-white text-[11px]">3. AIS Correlation</span>
-                    <span className="text-[9px] text-rose-400 font-semibold">MATCH FOUND</span>
-                  </div>
-                  <div className="text-slate-400 text-[10px]">
-                    {incident.vessels.length} vessels scanned • CPA: {incident.vessels[0]?.closestDistanceKm || 1.2} km
-                  </div>
-                </div>
-              </div>
-
-              {/* Stage 4: Legal Evidence Export */}
-              <div className="flex items-start gap-2 relative">
-                <div className="w-4 h-4 rounded-full bg-cyan-950 border border-cyan-600 text-cyan-300 flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">
-                  ★
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-white text-[11px]">4. MARPOL Dossier</span>
-                    <span className="text-[9px] text-cyan-300 font-semibold">CERTIFIED</span>
-                  </div>
-                  <div className="text-slate-400 text-[10px]">
-                    Court-admissible forensic audit bundle ready
-                  </div>
-                </div>
-              </div>
-            </div>
+          {/* 6-Step Pipeline Tabs Navigation Bar */}
+          <div className="flex items-center justify-between border-b border-white/[0.08] pb-1 gap-1 text-[9.5px] font-mono font-bold select-none overflow-x-auto">
+            {(['00', '01', '02', '03', '04', '05'] as const).map((step) => {
+              const labels = {
+                '00': 'OVERVIEW',
+                '01': 'DETECTION',
+                '02': 'ORIGIN',
+                '03': 'VESSELS',
+                '04': 'EVIDENCE',
+                '05': 'REPORT',
+              };
+              const isActive = pipelineStep === step;
+              return (
+                <button
+                  key={step}
+                  onClick={() => setPipelineStep(step)}
+                  className={`pb-1 px-1 whitespace-nowrap transition-all border-b-2 ${
+                    isActive
+                      ? 'border-cyan-400 text-cyan-300 shadow-[0_2px_8px_rgba(6,182,212,0.3)]'
+                      : 'border-transparent text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span className="opacity-60 mr-0.5">{step}</span> {labels[step]}
+                </button>
+              );
+            })}
           </div>
 
-          {/* 3. RANKED SUSPECT ROSTER */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-slate-200 uppercase tracking-wider font-mono flex items-center gap-1.5">
-                <Ship className="w-3.5 h-3.5 text-rose-400" />
-                Correlated Suspects
-              </span>
-              <span className="text-[10px] font-mono text-slate-400">
-                {incident.vessels.length} in corridor
-              </span>
-            </div>
+          {/* Interactive Step Content Area */}
+          <div className="flex-1 flex flex-col gap-3 min-h-[290px]">
+            {/* STEP 00: OVERVIEW */}
+            {pipelineStep === '00' && (
+              <div className="space-y-3 flex-1 flex flex-col">
+                <div className="bg-[#141D28] p-3 rounded-[14px] border border-cyan-500/30 space-y-1.5 shadow-sm">
+                  <div className="text-[10px] font-bold font-mono text-cyan-400 uppercase tracking-wider">
+                    START HERE
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed font-sans">
+                    Five steps take you from the radar pixel to a named ship. Pick one above, or review the four case indicators below — every figure is the model's estimate, backed by satellite physics.
+                  </p>
+                </div>
 
-            {incident.vessels.length > 0 ? (
-              <div className="space-y-2 max-h-[220px] overflow-y-auto pr-0.5">
-                {incident.vessels.map((vessel, idx) => {
-                  const isSelected = selectedVessel?.mmsi === vessel.mmsi;
-                  const isTop = idx === 0;
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                    THE CASE IN FOUR NUMBERS
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="bg-[#141D28] p-2.5 rounded-[12px] border border-white/[0.06] space-y-0.5">
+                      <div className="text-[9px] font-mono text-slate-400">SURFACE SLICK</div>
+                      <div className="text-base font-bold text-white font-mono">{incident.geometry.areaKm2} km²</div>
+                      <div className="text-[9px] text-cyan-400 font-mono">Sentinel-1 C-SAR</div>
+                    </div>
+                    <div className="bg-[#141D28] p-2.5 rounded-[12px] border border-white/[0.06] space-y-0.5">
+                      <div className="text-[9px] font-mono text-slate-400">EST. DRIFT WINDOW</div>
+                      <div className="text-base font-bold text-amber-300 font-mono">T - {incident.hindcastOrigin.hoursAgo}h</div>
+                      <div className="text-[9px] text-slate-400 font-mono">RK4 Advection</div>
+                    </div>
+                    <div className="bg-[#141D28] p-2.5 rounded-[12px] border border-white/[0.06] space-y-0.5">
+                      <div className="text-[9px] font-mono text-slate-400">TOP CANDIDATE</div>
+                      <div className="text-base font-bold text-rose-400 font-mono">{incident.vessels[0]?.attributionScore || 77}%</div>
+                      <div className="text-[9px] text-rose-300 font-mono truncate">{incident.vessels[0]?.name || 'MT OCEANIC TITAN'}</div>
+                    </div>
+                    <div className="bg-[#141D28] p-2.5 rounded-[12px] border border-white/[0.06] space-y-0.5">
+                      <div className="text-[9px] font-mono text-slate-400">DARK AIS GAP</div>
+                      <div className="text-base font-bold text-purple-300 font-mono">42 min</div>
+                      <div className="text-[9px] text-purple-400 font-mono">Coincident with origin</div>
+                    </div>
+                  </div>
+                </div>
 
-                  return (
-                    <div
-                      key={vessel.mmsi}
-                      onClick={() => onSelectVessel(vessel)}
-                      className={`p-2.5 rounded-[12px] border transition-all duration-200 cursor-pointer select-none ${
-                        isSelected
-                          ? 'bg-[#1B2530] border-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.3)] ring-1 ring-cyan-500/50'
-                          : isTop
-                          ? 'bg-[#1B2530] border-rose-900/60 hover:border-rose-700/80 hover:-translate-y-0.5'
-                          : 'bg-[#1B2530] border-white/[0.08] hover:border-white/[0.15] hover:-translate-y-0.5'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-1">
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`w-4 h-4 rounded-md text-[9px] font-mono font-bold flex items-center justify-center ${
+                <div className="mt-auto pt-2">
+                  <button
+                    onClick={() => setPipelineStep('01')}
+                    className="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-mono font-bold rounded-[12px] flex items-center justify-between transition-all duration-200 shadow-md hover:scale-[1.01]"
+                  >
+                    <span>NEXT · STEP 01 Start with the detection</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 01: DETECTION */}
+            {pipelineStep === '01' && (
+              <div className="space-y-3 flex-1 flex flex-col">
+                <div className="bg-[#141D28] p-3 rounded-[14px] border border-white/[0.06] space-y-2 font-mono text-xs">
+                  <div className="flex items-center justify-between border-b border-white/[0.06] pb-1.5">
+                    <span className="text-slate-400 text-[10px]">RADAR SENSOR</span>
+                    <span className="text-cyan-300 font-bold">{incident.satellite.satelliteName} ({incident.satellite.sensorType})</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Bragg Wave Damping:</span>
+                    <strong className="text-emerald-400">{incident.geometry.dampingRatioDb} dB</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Bonn Thickness Standard:</span>
+                    <strong className="text-white">{incident.geometry.bonnCode}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Estimated Volume:</span>
+                    <strong className="text-white">{incident.geometry.estimatedVolumeBarrels.toLocaleString()} bbl ({incident.geometry.estimatedVolumeM3} m³)</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Look-Alike False Alarm:</span>
+                    <strong className="text-emerald-400">&lt; 1.2% (Biogenic Ruled Out)</strong>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (mapInstanceRef.current && incident.geometry.polygon) {
+                      const bounds = L.polygon(incident.geometry.polygon).getBounds();
+                      mapInstanceRef.current.fitBounds(bounds, { padding: [60, 60], maxZoom: 13, animate: true });
+                    }
+                  }}
+                  className="w-full py-2 px-3 bg-[#1B2530] hover:bg-[#22303E] border border-cyan-500/40 text-cyan-300 rounded-[10px] text-xs font-mono font-semibold flex items-center justify-center gap-1.5 transition"
+                >
+                  <Target className="w-3.5 h-3.5" />
+                  <span>Inspect SAR Bragg Damping on Map</span>
+                </button>
+
+                <div className="mt-auto pt-2">
+                  <button
+                    onClick={() => setPipelineStep('02')}
+                    className="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-mono font-bold rounded-[12px] flex items-center justify-between transition-all duration-200 shadow-md"
+                  >
+                    <span>NEXT · STEP 02 Reconstruct origin with RK4</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 02: ORIGIN */}
+            {pipelineStep === '02' && (
+              <div className="space-y-3 flex-1 flex flex-col">
+                <div className="bg-[#141D28] p-3 rounded-[14px] border border-white/[0.06] space-y-2 font-mono text-xs">
+                  <div className="flex items-center justify-between border-b border-white/[0.06] pb-1.5">
+                    <span className="text-slate-400 text-[10px]">HINDCAST ENGINE</span>
+                    <span className="text-amber-300 font-bold">4th-Order Runge-Kutta</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Release Locus:</span>
+                    <strong className="text-white">{incident.hindcastOrigin.position.lat.toFixed(4)}°N, {incident.hindcastOrigin.position.lon.toFixed(4)}°E</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Time Ago:</span>
+                    <strong className="text-amber-400">T - {incident.hindcastOrigin.hoursAgo} Hours</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Confidence Ellipse:</span>
+                    <strong className="text-emerald-400">±{incident.hindcastOrigin.confidenceRadiusKm} km (95% CI)</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Leeway Windage Factor:</span>
+                    <strong className="text-slate-300">3.0% Wind + ERA5 Stokes Drift</strong>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (onChangeHoursOffset) onChangeHoursOffset(-incident.hindcastOrigin.hoursAgo);
+                    if (mapInstanceRef.current) {
+                      mapInstanceRef.current.flyTo(
+                        [incident.hindcastOrigin.position.lat, incident.hindcastOrigin.position.lon],
+                        12,
+                        { duration: 1.2 }
+                      );
+                    }
+                  }}
+                  className="w-full py-2 px-3 bg-[#1B2530] hover:bg-[#22303E] border border-amber-500/40 text-amber-300 rounded-[10px] text-xs font-mono font-semibold flex items-center justify-center gap-1.5 transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Rewind Time Scrubber to Origin (T - {incident.hindcastOrigin.hoursAgo}h)</span>
+                </button>
+
+                <div className="mt-auto pt-2">
+                  <button
+                    onClick={() => setPipelineStep('03')}
+                    className="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-mono font-bold rounded-[12px] flex items-center justify-between transition-all duration-200 shadow-md"
+                  >
+                    <span>NEXT · STEP 03 Correlate candidate AIS fleet</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 03: VESSELS */}
+            {pipelineStep === '03' && (
+              <div className="space-y-3 flex-1 flex flex-col">
+                <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                  <span className="font-bold text-slate-200 uppercase tracking-wider">CANDIDATE RANKING</span>
+                  <span>{incident.vessels.length} vessels screened</span>
+                </div>
+
+                <div className="space-y-2 max-h-[220px] overflow-y-auto pr-0.5">
+                  {incident.vessels.map((vessel, idx) => {
+                    const isSelected = selectedVessel?.mmsi === vessel.mmsi;
+                    const isTop = idx === 0;
+
+                    return (
+                      <div
+                        key={vessel.mmsi}
+                        onClick={() => onSelectVessel(vessel)}
+                        className={`p-2.5 rounded-[12px] border transition-all duration-200 cursor-pointer select-none ${
+                          isSelected
+                            ? 'bg-[#1B2530] border-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.3)] ring-1 ring-cyan-500/50'
+                            : isTop
+                            ? 'bg-[#1B2530] border-rose-900/60 hover:border-rose-700/80 hover:-translate-y-0.5'
+                            : 'bg-[#1B2530] border-white/[0.08] hover:border-white/[0.15] hover:-translate-y-0.5'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-1">
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`w-4 h-4 rounded-md text-[9px] font-mono font-bold flex items-center justify-center ${
+                                  vessel.attributionScore >= 75
+                                    ? 'bg-rose-600 text-white shadow-sm'
+                                    : vessel.attributionScore >= 50
+                                    ? 'bg-amber-600 text-white shadow-sm'
+                                    : 'bg-slate-700 text-slate-300'
+                                }`}
+                              >
+                                #{idx + 1}
+                              </span>
+                              <h4 className="font-bold text-white text-xs font-mono">{vessel.name}</h4>
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                              MMSI: {vessel.mmsi} | Flag: {vessel.flag}
+                            </div>
+                          </div>
+
+                          <div className="text-right font-mono">
+                            <div
+                              className={`text-xs font-bold ${
                                 vessel.attributionScore >= 75
-                                  ? 'bg-rose-600 text-white shadow-sm'
+                                  ? 'text-rose-400'
                                   : vessel.attributionScore >= 50
-                                  ? 'bg-amber-600 text-white shadow-sm'
-                                  : 'bg-slate-700 text-slate-300'
+                                  ? 'text-amber-400'
+                                  : 'text-slate-400'
                               }`}
                             >
-                              #{idx + 1}
-                            </span>
-                            <h4 className="font-bold text-white text-xs font-mono">{vessel.name}</h4>
-                          </div>
-                          <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                            MMSI: {vessel.mmsi} | Flag: {vessel.flag}
+                              {vessel.attributionScore}%
+                            </div>
+                            <span className="text-[9px] text-slate-400 uppercase font-medium">{vessel.confidenceTier.split(' ')[0]}</span>
                           </div>
                         </div>
 
-                        <div className="text-right font-mono">
-                          <div
-                            className={`text-xs font-bold ${
-                              vessel.attributionScore >= 75
-                                ? 'text-rose-400'
-                                : vessel.attributionScore >= 50
-                                ? 'text-amber-400'
-                                : 'text-slate-400'
-                            }`}
-                          >
-                            {vessel.attributionScore}%
-                          </div>
-                          <span className="text-[9px] text-slate-400 uppercase font-medium">{vessel.confidenceTier.split(' ')[0]}</span>
+                        {/* Anomaly Badges */}
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {vessel.darkAisGap && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-amber-950/80 text-amber-300 border border-amber-800/60 font-semibold">
+                              Dark AIS (42m)
+                            </span>
+                          )}
+                          {vessel.anomalies.some((a) => a.toLowerCase().includes('throttling')) && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-rose-950/80 text-rose-300 border border-rose-800/60 font-semibold">
+                              Slowdown (6.4kt)
+                            </span>
+                          )}
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
 
-                      {/* Anomaly Badges */}
-                      <div className="mt-1.5 flex flex-wrap gap-1">
-                        {vessel.darkAisGap && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-amber-950/80 text-amber-300 border border-amber-800/60 font-semibold">
-                            Dark AIS
-                          </span>
-                        )}
-                        {vessel.anomalies.some((a) => a.toLowerCase().includes('throttling')) && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-rose-950/80 text-rose-300 border border-rose-800/60 font-semibold">
-                            Slowdown
-                          </span>
-                        )}
-                        {vessel.draughtChangeM < -0.3 && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-blue-950/80 text-blue-300 border border-blue-800/60 font-semibold">
-                            ΔDraft -{Math.abs(vessel.draughtChangeM)}m
-                          </span>
-                        )}
+                <div className="mt-auto pt-2">
+                  <button
+                    onClick={() => setPipelineStep('04')}
+                    className="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-mono font-bold rounded-[12px] flex items-center justify-between transition-all duration-200 shadow-md"
+                  >
+                    <span>NEXT · STEP 04 Assemble evidence ladder</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 04: EVIDENCE */}
+            {pipelineStep === '04' && (
+              <div className="space-y-3 flex-1 flex flex-col">
+                <div className="bg-[#141D28] p-3 rounded-[14px] border border-white/[0.06] space-y-2.5 font-mono text-[11px]">
+                  <div className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">
+                    CHAIN OF CUSTODY & REGULATORY AUDIT
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <div className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-white font-bold">UNCLOS Article 211 & 220(3)</div>
+                        <div className="text-[10px] text-slate-400">Coastal state enforcement jurisdiction validated in EEZ corridor.</div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="bg-[#1B2530]/60 p-4 rounded-[14px] border border-dashed border-white/[0.08] text-center space-y-1.5">
-                <div className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center mx-auto text-slate-400">
-                  <Ship className="w-4 h-4" />
+
+                    <div className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-white font-bold">MARPOL 73/78 Annex I Reg 15</div>
+                        <div className="text-[10px] text-slate-400">Exceeds 15 ppm effluent limit during night transit.</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-white font-bold">SHA-256 Ledger Audit Seal</div>
+                        <div className="text-[10px] text-slate-400 font-mono break-all text-cyan-300/80">9f8a4e...b129 (Tamper-proof certified)</div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-xs text-white font-mono font-semibold">No AIS Vessels in Corridor</div>
-                <div className="text-[10px] text-slate-400 font-mono">Expand search window or ingest raw NMEA feed</div>
+
+                <div className="mt-auto pt-2">
+                  <button
+                    onClick={() => setPipelineStep('05')}
+                    className="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-mono font-bold rounded-[12px] flex items-center justify-between transition-all duration-200 shadow-md"
+                  >
+                    <span>NEXT · STEP 05 Generate court dossier</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 05: REPORT */}
+            {pipelineStep === '05' && (
+              <div className="space-y-3 flex-1 flex flex-col">
+                <div className="bg-[#141D28] p-3.5 rounded-[14px] border border-rose-500/40 space-y-2 font-mono text-xs shadow-md">
+                  <div className="flex items-center justify-between border-b border-white/[0.08] pb-1.5">
+                    <span className="text-rose-400 font-bold uppercase text-[10px]">PROSECUTION BUNDLE</span>
+                    <span className="text-emerald-400 text-[10px] font-bold">COURT READY</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[10px]">TARGET OFFENDING VESSEL:</span>
+                    <div className="text-sm font-bold text-white">{incident.vessels[0]?.name || 'MT OCEANIC TITAN'}</div>
+                  </div>
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-400">Attribution Probability:</span>
+                    <strong className="text-rose-400 font-bold">{incident.vessels[0]?.attributionScore || 77}%</strong>
+                  </div>
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-400">Enforcement Action:</span>
+                    <strong className="text-cyan-300 font-bold">Immediate Flag State Notification</strong>
+                  </div>
+                </div>
+
+                <button
+                  onClick={onOpenForensicModal}
+                  className="w-full py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white text-xs font-mono font-bold uppercase rounded-[12px] flex items-center justify-center gap-2 transition-all duration-200 shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:scale-[1.01]"
+                >
+                  <Sparkles className="w-4 h-4 text-emerald-200" />
+                  <span>Export Certified UNCLOS Dossier</span>
+                </button>
+
+                <div className="mt-auto pt-2">
+                  <button
+                    onClick={() => setPipelineStep('00')}
+                    className="w-full py-2 px-3 bg-[#1B2530] hover:bg-[#22303E] text-slate-300 text-xs font-mono rounded-[10px] flex items-center justify-center gap-1 transition"
+                  >
+                    <span>← Return to 00 Case Overview</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
-
-          {/* 4. SUSPECT INSPECTOR DOSSIER & ACTION */}
-          {selectedVessel ? (
-            <div className="bg-[#1B2530] p-3 rounded-[14px] border border-white/[0.08] space-y-2 mt-auto shadow-soft">
-              <div className="flex items-center justify-between text-xs font-mono border-b border-white/[0.08] pb-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.8)]"></span>
-                  <span className="text-cyan-300 font-bold">Suspect Inspector</span>
-                </div>
-                <span className="text-white font-semibold truncate max-w-[120px]">{selectedVessel.name}</span>
-              </div>
-
-              <div className="space-y-1 text-[10px] font-mono">
-                <div className="flex justify-between text-slate-300">
-                  <span>Proximity Score:</span>
-                  <span className="text-white font-bold">{selectedVessel.scores.proximityScore}/35</span>
-                </div>
-                <div className="w-full bg-[#121A23] h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-rose-500 h-full rounded-full"
-                    style={{ width: `${(selectedVessel.scores.proximityScore / 35) * 100}%` }}
-                  />
-                </div>
-
-                <div className="flex justify-between text-slate-300">
-                  <span>Trajectory Alignment:</span>
-                  <span className="text-white font-bold">{selectedVessel.scores.trajectoryAlignmentScore}/25</span>
-                </div>
-                <div className="w-full bg-[#121A23] h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-cyan-500 h-full rounded-full"
-                    style={{ width: `${(selectedVessel.scores.trajectoryAlignmentScore / 25) * 100}%` }}
-                  />
-                </div>
-
-                <div className="flex justify-between text-slate-300">
-                  <span>Vessel Type Risk:</span>
-                  <span className="text-white font-bold">{selectedVessel.scores.vesselTypeRiskScore}/20</span>
-                </div>
-                <div className="w-full bg-[#121A23] h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-amber-500 h-full rounded-full"
-                    style={{ width: `${(selectedVessel.scores.vesselTypeRiskScore / 20) * 100}%` }}
-                  />
-                </div>
-
-                <div className="flex justify-between text-slate-300">
-                  <span>Behavior Anomalies:</span>
-                  <span className="text-white font-bold">{selectedVessel.scores.behaviorAnomalyScore}/20</span>
-                </div>
-                <div className="w-full bg-[#121A23] h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-purple-500 h-full rounded-full"
-                    style={{ width: `${(selectedVessel.scores.behaviorAnomalyScore / 20) * 100}%` }}
-                  />
-                </div>
-              </div>
-
-              <button
-                onClick={onOpenForensicModal}
-                className="w-full mt-1.5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-[11px] font-mono font-bold uppercase rounded-full flex items-center justify-center gap-1.5 transition-all duration-200 shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-cyan-200" />
-                <span>Open Full Dossier</span>
-              </button>
-            </div>
-          ) : (
-            /* Operational Empty State */
-            <div className="bg-[#0B1118] p-4 rounded-[14px] border border-dashed border-white/[0.08] text-center space-y-1.5 mt-auto">
-              <div className="w-7 h-7 rounded-full bg-[#1B2530] flex items-center justify-center mx-auto text-slate-400">
-                <Target className="w-3.5 h-3.5 text-slate-400" />
-              </div>
-              <div className="text-[11px] text-white font-mono font-semibold">Awaiting Target Selection</div>
-              <div className="text-[10px] text-slate-400 font-mono">
-                Select a vessel or spill region to inspect certified chain of evidence.
-              </div>
-            </div>
-          )}
         </aside>
       )}
     </div>

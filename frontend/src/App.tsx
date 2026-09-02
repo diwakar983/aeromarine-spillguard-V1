@@ -14,6 +14,7 @@ import { LiveAisPanel } from './components/LiveAisPanel';
 import { ForensicDossierModal } from './components/ForensicDossierModal';
 import { UploadCustomDataModal } from './components/UploadCustomDataModal';
 import { EvidenceReportPreviewModal } from './components/EvidenceReportPreviewModal';
+import { GuideModal } from './components/GuideModal';
 import { mockIncidents } from './data/mockIncidents';
 import { IncidentCaseStudy, AisVessel, MetoceanConditions, LiveAisVessel, DriftTrajectoryStep } from './types';
 import { computeHindcastTrajectory, computeForecastTrajectory } from './services/driftModel';
@@ -33,6 +34,7 @@ export default function App() {
   const [isForensicModalOpen, setIsForensicModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isEvidencePreviewOpen, setIsEvidencePreviewOpen] = useState(false);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(false);
 
   // Synchronized step selection handler
@@ -164,6 +166,7 @@ export default function App() {
         }}
         isDemoMode={isDemoMode}
         onToggleDemoMode={() => setIsDemoMode((prev) => !prev)}
+        onOpenGuideModal={() => setIsGuideOpen(true)}
       />
 
       {/* Main Content Area */}
@@ -267,6 +270,13 @@ export default function App() {
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
         onImportIncident={handleImportIncident}
+      />
+
+      {/* Operator Guide & Workflow Playbook Modal */}
+      <GuideModal
+        isOpen={isGuideOpen}
+        onClose={() => setIsGuideOpen(false)}
+        onSelectTab={setActiveTab}
       />
     </div>
   );

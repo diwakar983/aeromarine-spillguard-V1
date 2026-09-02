@@ -32,11 +32,14 @@ import {
   RefreshCw,
   Tv,
   Monitor,
+  HelpCircle,
+  BookOpen,
 } from 'lucide-react';
 import { IncidentCaseStudy, LiveAisVessel, RoleType, AuthOfficer } from '../types';
 import { authService, DEMO_ROLES_INFO } from '../services/authService';
 import { timeService, TimeZoneMode } from '../services/timeService';
 import { AuthRoleModal } from './AuthRoleModal';
+import { GuideModal } from './GuideModal';
 
 export interface TacticalAlert {
   id: string;
@@ -65,6 +68,7 @@ interface NavbarProps {
   onSelectVesselFromAlert?: (vesselName: string) => void;
   isDemoMode?: boolean;
   onToggleDemoMode?: () => void;
+  onOpenGuideModal?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -81,6 +85,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectVesselFromAlert,
   isDemoMode = false,
   onToggleDemoMode,
+  onOpenGuideModal,
 }) => {
   const topCulprit = activeIncident.vessels[0];
 
@@ -376,6 +381,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             </span>
           </div>
         </div>
+
+        {/* OPERATOR GUIDE & WORKFLOW MANUAL BUTTON */}
+        <button
+          onClick={onOpenGuideModal}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#121A23] hover:bg-[#1B2530] border border-cyan-500/30 hover:border-cyan-400 text-cyan-300 hover:text-cyan-200 transition shadow-soft font-mono text-xs font-bold shrink-0 hover:scale-[1.02] active:scale-[0.98]"
+          title="Open Operator Guide & Workflow Playbook"
+        >
+          <HelpCircle className="w-3.5 h-3.5 text-cyan-400" />
+          <span>GUIDE</span>
+        </button>
 
         {/* CENTER & RIGHT SECTION WRAPPER */}
         <div className="flex items-center gap-2 lg:gap-3 min-w-0 shrink-0">
