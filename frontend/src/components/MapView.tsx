@@ -48,6 +48,8 @@ import {
 import { IncidentCaseStudy, AisVessel, LiveAisVessel, DriftTrajectoryStep } from '../types';
 import { GISLayerPopover } from './GISLayerPopover';
 import { timeService, TimeZoneMode } from '../services/timeService';
+import { createSyntheticSarTexture } from '../services/sarTextureService';
+import { interpolateVesselPosition } from '../services/vesselInterpolator';
 
 export type BaseMapType = 'satellite' | 'dark' | 'ocean' | 'osm' | 'topo';
 
@@ -133,6 +135,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const [bearingDeg, setBearingDeg] = useState(0);
 
   const [layersVisible, setLayersVisible] = useState({
+    sarImage: true,
     sarSwath: true,
     oilSlick: true,
     hindcast: true,
@@ -473,14 +476,45 @@ export const MapView: React.FC<MapViewProps> = ({
       layerGroup.addLayer(marpolPolygon);
     }
 
-    // 1. SAR Swath Layer
+    // 1. SAR Scene Image Overlay (Sentinel-1 C-Band radar backscatter speckle raster within swath footprint)
+    if (layersVisible.sarImage !== false && incident.satellite.swathPolygon && incident.satellite.swathPolygon.length >= 3) {
+      const lats = incident.satellite.swathPolygon.map((p) => p[0]);
+      const lons = incident.satellite.swathPolygon.map((p) => p[1]);
+      const southLat = Math.min(...lats);
+      const northLat = Math.max(...lats);
+      const westLon = Math.min(...lons);
+      const eastLon = Math.max(...lons);
+      const imageBounds: [[number, number], [number, number]] = [
+        [southLat, westLon],
+        [northLat, eastLon],
+      ];
+
+      const deg = incident.geometry.orientationDeg || 62;
+      const textureDataUrl = createSyntheticSarTexture(768, 768, deg, 0.65);
+      const sarImageUrl = incident.satellite.rawImageUrl || textureDataUrl;
+
+      const sarImageOverlay = L.imageOverlay(sarImageUrl, imageBounds, {
+        opacity: (layerOpacity / 100) * 0.72,
+        interactive: false,
+        className: 'sar-radar-raster-overlay',
+      });
+
+      // Handle loading error by falling back to immediate Canvas Data URL
+      sarImageOverlay.on('error', () => {
+        sarImageOverlay.setUrl(textureDataUrl);
+      });
+
+      layerGroup.addLayer(sarImageOverlay);
+    }
+
+    // 1b. SAR Swath Bounding Footprint Layer
     if (layersVisible.sarSwath && incident.satellite.swathPolygon) {
       const swath = L.polygon(incident.satellite.swathPolygon, {
         color: '#06b6d4',
         weight: 1.5,
         dashArray: '6, 6',
         fillColor: '#0891b2',
-        fillOpacity: 0.08,
+        fillOpacity: layersVisible.sarImage === false ? 0.08 : 0.02,
       });
       swath.bindTooltip(
         `<div class="text-xs font-mono"><strong>SAR Swath</strong>: ${incident.satellite.satelliteName} (${incident.satellite.sensorType.split(' ')[0]})<br/><span class="text-[10px] text-slate-400">Res: ${incident.satellite.resolutionMeters}m | Pass: ${incident.satellite.orbitPass}</span></div>`,
@@ -809,65 +843,58 @@ export const MapView: React.FC<MapViewProps> = ({
 
         layerGroup.addLayer(polyline);
 
-        // Compute interpolated position for current timeline scrubber offset
+        // Compute high-precision continuous interpolated position for current timeline scrubber offset
         const targetTimeMs =
           new Date(incident.timestamp).getTime() + currentHoursOffset * 3600 * 1000;
 
-        let activeLat = pings[pings.length - 1].lat;
-        let activeLon = pings[pings.length - 1].lon;
-        let activeCog = pings[pings.length - 1].cog;
-        let activeSog = pings[pings.length - 1].sog;
+        const interp = interpolateVesselPosition(pings, targetTimeMs);
+        const activeLat = interp.lat;
+        const activeLon = interp.lon;
+        const activeCog = interp.cog;
+        const activeSog = interp.sog;
 
-        for (let i = 0; i < pings.length - 1; i++) {
-          const t1 = new Date(pings[i].timestamp).getTime();
-          const t2 = new Date(pings[i + 1].timestamp).getTime();
-          if (targetTimeMs >= t1 && targetTimeMs <= t2) {
-            const factor = (targetTimeMs - t1) / (t2 - t1);
-            activeLat = pings[i].lat + factor * (pings[i + 1].lat - pings[i].lat);
-            activeLon = pings[i].lon + factor * (pings[i + 1].lon - pings[i].lon);
-            activeCog = pings[i].cog;
-            activeSog = pings[i].sog;
-            break;
-          } else if (targetTimeMs < t1 && i === 0) {
-            activeLat = pings[0].lat;
-            activeLon = pings[0].lon;
-            activeCog = pings[0].cog;
-            activeSog = pings[0].sog;
-            break;
-          }
-        }
-
-        // Defence-Grade Directional Vessel Marker
+        // Realistic SagarNet 3D/Top-Down Ship Sprite & Tactical HUD Label
         const vesselHtml = `
-          <div class="relative flex items-center justify-center cursor-pointer transform -translate-x-1/2 -translate-y-1/2 group ${
+          <div class="relative flex items-center justify-center cursor-pointer group ${
             isDimmed ? 'opacity-30 hover:opacity-100' : 'opacity-100'
-          } transition-all duration-200">
+          } transition-opacity duration-150 select-none" style="width: 44px; height: 44px;">
             ${
               isSelected
-                ? `<div class="absolute w-8 h-8 rounded-full border-2 border-cyan-400 animate-ping opacity-75"></div>`
+                ? `<div class="absolute w-12 h-12 rounded-full border-2 border-cyan-400 animate-ping opacity-75"></div>`
                 : isTopCulprit
-                ? `<div class="absolute w-7 h-7 rounded-full bg-rose-500/25 animate-ping"></div>`
+                ? `<div class="absolute w-10 h-10 rounded-full border border-rose-500 bg-rose-500/20 animate-ping"></div>`
                 : ''
             }
-            <div class="w-6 h-6 rounded-full ${
-              isSelected
-                ? 'bg-cyan-500 text-slate-950 shadow-[0_0_16px_rgba(6,182,212,0.9)] ring-2 ring-cyan-200'
-                : isTopCulprit
-                ? 'bg-rose-600 text-white shadow-[0_0_14px_rgba(244,63,94,0.8)] ring-2 ring-rose-300'
-                : 'bg-[#1B2530] text-slate-300 border border-white/20 shadow-md'
-            } flex items-center justify-center transition-transform hover:scale-125">
-              <svg class="w-3.5 h-3.5 transform transition-transform" style="transform: rotate(${activeCog}deg)" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2L4 20l8-4 8 4L12 2z"/>
-              </svg>
+
+            <!-- Realistic Ship Hull Sprite with Heading Rotation -->
+            <div class="relative flex items-center justify-center transition-transform group-hover:scale-125" style="width: 32px; height: 32px;">
+              <img
+                src="/ship.png"
+                alt="${vessel.name}"
+                class="w-full h-full object-contain filter drop-shadow-[0_2px_5px_rgba(0,0,0,0.85)] pointer-events-none"
+                style="transform: rotate(${activeCog - 135}deg); transform-origin: center center;"
+              />
             </div>
+
+            <!-- SagarNet-Style Clear Vessel Name & Speed Tag -->
+            <div class="absolute left-8 whitespace-nowrap pointer-events-none flex items-center gap-1.5 font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-[#070C12]/90 backdrop-blur-sm border border-white/[0.12] shadow-md z-30">
+              <span class="${isTopCulprit ? 'text-rose-400 font-extrabold' : isSelected ? 'text-cyan-300 font-extrabold' : 'text-slate-200'}">
+                ${vessel.name.toUpperCase()}
+              </span>
+              <span class="text-slate-500 text-[9px]">|</span>
+              <span class="text-cyan-400 font-mono text-[10px]">
+                ${activeSog.toFixed(1)} kn
+              </span>
+            </div>
+
             ${
               isTopCulprit
-                ? `<div class="absolute -top-5 whitespace-nowrap bg-rose-950/95 text-rose-200 border border-rose-600 text-[9px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow-lg">
+                ? `<div class="absolute -top-4.5 whitespace-nowrap bg-rose-950/95 text-rose-200 border border-rose-600 text-[8px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow-lg">
                     #1 CULPRIT (${vessel.attributionScore}%)
                    </div>`
                 : isSelected
-                ? `<div class="absolute -top-5 whitespace-nowrap bg-cyan-950/95 text-cyan-200 border border-cyan-500 text-[9px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow-lg">
-                    INSPECTING (${vessel.name.slice(0, 10)})
+                ? `<div class="absolute -top-4.5 whitespace-nowrap bg-cyan-950/95 text-cyan-200 border border-cyan-500 text-[8px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow-lg">
+                    INSPECTING
                    </div>`
                 : ''
             }
@@ -875,10 +902,10 @@ export const MapView: React.FC<MapViewProps> = ({
         `;
 
         const vesselIcon = L.divIcon({
-          className: 'vessel-marker',
+          className: 'vessel-marker-sagarnet',
           html: vesselHtml,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
         });
 
         const marker = L.marker([activeLat, activeLon], { icon: vesselIcon });
@@ -919,24 +946,28 @@ export const MapView: React.FC<MapViewProps> = ({
         }
 
         const liveHtml = `
-          <div class="relative flex items-center justify-center cursor-pointer transform -translate-x-1/2 -translate-y-1/2 group">
-            <div class="absolute w-7 h-7 rounded-full bg-emerald-500/25 animate-ping"></div>
-            <div class="w-5 h-5 rounded-full bg-emerald-600 ring-2 ring-emerald-300 text-slate-950 flex items-center justify-center shadow-[0_0_12px_rgba(16,185,129,0.8)] transition-transform hover:scale-125">
-              <svg class="w-3 h-3 transform" style="transform: rotate(${vessel.cog}deg)" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2L4 20l8-4 8 4L12 2z"/>
-              </svg>
+          <div class="relative flex items-center justify-center cursor-pointer group select-none" style="width: 36px; height: 36px;">
+            <div class="absolute w-8 h-8 rounded-full bg-emerald-500/20 animate-ping"></div>
+            <div class="relative flex items-center justify-center transition-transform group-hover:scale-125" style="width: 26px; height: 26px;">
+              <img
+                src="/ship.png"
+                alt="${vessel.name}"
+                class="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] pointer-events-none hue-rotate-[140deg]"
+                style="transform: rotate(${(vessel.cog || 0) - 135}deg); transform-origin: center center;"
+              />
             </div>
-            <div class="absolute -top-4 whitespace-nowrap bg-emerald-950/95 text-emerald-200 border border-emerald-600 text-[8px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow">
-              ${vessel.name.slice(0, 12)} (${vessel.sog.toFixed(1)}kt)
+            <div class="absolute left-7 whitespace-nowrap pointer-events-none flex items-center gap-1 font-mono text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-600/50 shadow z-30">
+              <span>${vessel.name.slice(0, 14)}</span>
+              <span class="text-emerald-400 font-normal">| ${vessel.sog.toFixed(1)}kn</span>
             </div>
           </div>
         `;
 
         const liveIcon = L.divIcon({
-          className: 'live-vessel-marker',
+          className: 'live-vessel-marker-sagarnet',
           html: liveHtml,
-          iconSize: [20, 20],
-          iconAnchor: [10, 10],
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
         });
 
         const liveMarker = L.marker([vessel.lat, vessel.lon], { icon: liveIcon });

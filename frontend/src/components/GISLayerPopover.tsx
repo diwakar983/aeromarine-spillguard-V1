@@ -10,6 +10,7 @@ export interface GISLayerPopoverProps {
   isOpen: boolean;
   onClose: () => void;
   layersVisible: {
+    sarImage?: boolean;
     sarSwath: boolean;
     oilSlick: boolean;
     hindcast: boolean;
@@ -76,6 +77,12 @@ export const GISLayerPopover: React.FC<GISLayerPopoverProps> = ({
     indicatorType: 'bar' | 'dot' | 'ring';
   }> = [
     {
+      key: 'sarImage',
+      label: 'SAR Image (Sentinel-1)',
+      indicatorColor: '#06b6d4',
+      indicatorType: 'bar',
+    },
+    {
       key: 'oilSlick',
       label: 'Oil Slick Polygon',
       indicatorColor: '#f43f5e',
@@ -119,7 +126,7 @@ export const GISLayerPopover: React.FC<GISLayerPopoverProps> = ({
     },
     {
       key: 'sarSwath',
-      label: 'Bathymetry / SAR Swath',
+      label: 'SAR Swath Footprint',
       indicatorColor: '#22d3ee',
       indicatorType: 'bar',
     },

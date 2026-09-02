@@ -95,7 +95,7 @@ export const INCIDENT_CASE_STUDIES: IncidentCaseStudy[] = [
       incidenceAngleDeg: 34.2,
       resolutionMeters: 10,
       sceneId: 'S1A_IW_GRDH_1SDV_20260825T053000_039821_04BE12',
-      rawImageUrl: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=80',
+      rawImageUrl: '/sar_scene_arabian.png',
       processedMaskUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80',
       swathPolygon: [
         [19.45, 71.05],
@@ -270,7 +270,7 @@ export const INCIDENT_CASE_STUDIES: IncidentCaseStudy[] = [
       incidenceAngleDeg: 38.6,
       resolutionMeters: 10,
       sceneId: 'S1B_IW_GRDH_1SDV_20260825T081500_041289_05AF33',
-      rawImageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+      rawImageUrl: '/sar_scene_malacca.png',
       processedMaskUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80',
       swathPolygon: [
         [2.8, 101.5],
@@ -416,7 +416,7 @@ export const INCIDENT_CASE_STUDIES: IncidentCaseStudy[] = [
       incidenceAngleDeg: 28.5,
       resolutionMeters: 10,
       sceneId: 'S2A_MSIL2A_20260825T114500_N0500_R098_T44PMT',
-      rawImageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80',
+      rawImageUrl: '/sar_scene_mannar.png',
       processedMaskUrl: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=80',
       swathPolygon: [
         [9.2, 78.6],
