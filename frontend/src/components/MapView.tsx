@@ -63,10 +63,9 @@ const BASEMAP_CONFIGS: Record<BaseMapType, { name: string; url: string; subdomai
   },
   dark: {
     name: 'Dark Nautical',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    maxZoom: 19,
-    attr: 'CARTO, OpenStreetMap',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    maxZoom: 16,
+    attr: 'Esri, HERE, Garmin, OpenStreetMap',
     icon: '🌌',
   },
   ocean: {
@@ -86,10 +85,9 @@ const BASEMAP_CONFIGS: Record<BaseMapType, { name: string; url: string; subdomai
   },
   topo: {
     name: 'Tactical Navigation',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
     maxZoom: 19,
-    attr: 'CARTO Voyager, OpenStreetMap',
+    attr: 'Esri, HERE, Garmin, USGS, EPA',
     icon: '🧭',
   },
 };
@@ -107,6 +105,8 @@ interface MapViewProps {
   onChangeHoursOffset?: (offset: number) => void;
   isDemoMode?: boolean;
   isActive?: boolean;
+  isPipelineOpen?: boolean;
+  onTogglePipeline?: (isOpen: boolean) => void;
 }
 
 export const MapView: React.FC<MapViewProps> = ({
@@ -122,6 +122,8 @@ export const MapView: React.FC<MapViewProps> = ({
   onChangeHoursOffset,
   isDemoMode = false,
   isActive = true,
+  isPipelineOpen,
+  onTogglePipeline,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -150,7 +152,14 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showLayerPanel, setShowLayerPanel] = useState(false);
   const [showHindcastDrawer, setShowHindcastDrawer] = useState(false);
   const [showLeftSidebar, setShowLeftSidebar] = useState(false);
-  const [showRightSidebar, setShowRightSidebar] = useState(false);
+  const [showRightSidebar, setShowRightSidebar] = useState(isPipelineOpen ?? false);
+
+  useEffect(() => {
+    if (typeof isPipelineOpen === 'boolean') {
+      setShowRightSidebar(isPipelineOpen);
+      requestAnimationFrame(() => mapInstanceRef.current?.invalidateSize({ animate: false }));
+    }
+  }, [isPipelineOpen]);
   const [pipelineStep, setPipelineStep] = useState<'00' | '01' | '02' | '03' | '04' | '05'>('00');
   const [layerOpacity, setLayerOpacity] = useState<number>(88);
 
@@ -1255,7 +1264,9 @@ export const MapView: React.FC<MapViewProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
-                setShowRightSidebar((prev) => !prev);
+                const next = !showRightSidebar;
+                setShowRightSidebar(next);
+                if (onTogglePipeline) onTogglePipeline(next);
                 requestAnimationFrame(() => mapInstanceRef.current?.invalidateSize({ animate: false }));
               }}
               className="px-2.5 py-1 text-slate-300 hover:text-white rounded-full bg-[#121A23] border border-white/[0.08] hover:border-rose-500/40 transition text-[10px] uppercase tracking-wider font-semibold flex items-center gap-1"

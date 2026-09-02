@@ -91,7 +91,7 @@ const SYSTEM_SHOWCASES = [
     title: 'High-Resolution Coastal Swath & Lagrangian Particle Advection',
     subtitle: '10m Spatial Resolution · Multi-Hour Backward Drift Cone · Suspect Interception',
     description:
-      'High-precision ascending satellite radar pass captures the exact oil slick footprint along sensitive shoreline corridors. 4th-Order Runge-Kutta hydrodynamic advection backtracks oil particles across 5 hours (T-5) to correlate with passing commercial traffic (MT CHEM SUNSHINE at 13.2 kn vs. EVER LEADER at 18.9 kn).',
+      'High-precision ascending satellite radar pass captures the exact oil slick footprint along sensitive shoreline corridors. 4th-Order Runge-Kutta hydrodynamic advection backtracks oil particles across 5 hours (T-5) to correlate with passing commercial traffic (MT CHEM SUNSHINE at 11.6 kn vs. EVER LEADER at 19.1 kn).',
     image: '/landing/coastal_swath_tracking.png',
     metrics: [
       { label: 'Sensor Swath', val: 'Sentinel-1B (C-Band)' },

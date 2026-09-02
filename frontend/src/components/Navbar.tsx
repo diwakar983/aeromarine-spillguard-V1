@@ -34,6 +34,7 @@ import {
   Monitor,
   HelpCircle,
   BookOpen,
+  Radar,
 } from 'lucide-react';
 import { IncidentCaseStudy, LiveAisVessel, RoleType, AuthOfficer } from '../types';
 import { authService, DEMO_ROLES_INFO } from '../services/authService';
@@ -154,21 +155,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   // 2. Derive Active Alerts
   const [alerts, setAlerts] = useState<TacticalAlert[]>([]);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
-  const [isHealthOpen, setIsHealthOpen] = useState(false);
   const [alertsMuted, setAlertsMuted] = useState(false);
   const [dismissedAlertIds, setDismissedAlertIds] = useState<Set<string>>(new Set());
 
   const alertsRef = useRef<HTMLDivElement>(null);
-  const healthRef = useRef<HTMLDivElement>(null);
 
   // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (alertsRef.current && !alertsRef.current.contains(event.target as Node)) {
         setIsAlertsOpen(false);
-      }
-      if (healthRef.current && !healthRef.current.contains(event.target as Node)) {
-        setIsHealthOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -313,76 +309,26 @@ export const Navbar: React.FC<NavbarProps> = ({
           TOP COMMAND BAR (Brand, Emblem, Clocks, Status, Live Counters)
          ───────────────────────────────────────────────────────────── */}
       <div className="h-14 flex items-center justify-between px-3 sm:px-4 lg:px-6 gap-2 lg:gap-3 border-b border-white/[0.08] bg-[#0B1118] min-w-0 w-full">
-        {/* LEFT SECTION: NTRO Emblem Placeholder & Tactical Title */}
+        {/* LEFT SECTION: Brand Logo (Matching Landing Page) */}
         <div 
           onClick={onOpenLanding}
           className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink cursor-pointer group"
           title="Click to view Landing Page & System Overview"
         >
-          {/* NTRO EMBLEM PLACEHOLDER */}
-          <div
-            className="group relative flex items-center justify-center shrink-0"
-          >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-[12px] bg-[#121A23] border border-cyan-500/30 p-1.5 flex items-center justify-center shadow-soft group-hover:border-cyan-400 group-hover:shadow-[0_0_12px_rgba(6,182,212,0.25)] transition-all duration-200">
-              {/* Tactical Insignia SVG */}
-              <svg viewBox="0 0 100 100" className="w-full h-full text-cyan-400">
-                {/* Outer Circular Radar Range Rings */}
-                <circle cx="50" cy="50" r="46" fill="none" stroke="#0ea5e9" strokeWidth="2" strokeDasharray="3 3" opacity="0.6" />
-                <circle cx="50" cy="50" r="38" fill="#0B1118" stroke="#38bdf8" strokeWidth="1.5" />
-                
-                {/* Radar Grid Lines */}
-                <line x1="50" y1="12" x2="50" y2="88" stroke="#0284c7" strokeWidth="1" opacity="0.5" />
-                <line x1="12" y1="50" x2="88" y2="50" stroke="#0284c7" strokeWidth="1" opacity="0.5" />
-                <circle cx="50" cy="50" r="22" fill="none" stroke="#0284c7" strokeWidth="1" strokeDasharray="2 2" opacity="0.7" />
-
-                {/* Maritime Anchor & Surveillance Wings Symbol */}
-                <path
-                  d="M50 20 L54 28 L62 28 L56 34 L58 42 L50 37 L42 42 L44 34 L38 28 L46 28 Z"
-                  fill="#f59e0b"
-                  stroke="#d97706"
-                  strokeWidth="0.8"
-                />
-                <path
-                  d="M32 50 C32 64, 68 64, 68 50"
-                  fill="none"
-                  stroke="#38bdf8"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                />
-                <line x1="50" y1="36" x2="50" y2="66" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="42" y1="56" x2="58" y2="56" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" />
-                <circle cx="50" cy="50" r="3.5" fill="#ef4444" className="animate-ping origin-center" />
-                <circle cx="50" cy="50" r="3" fill="#ef4444" />
-              </svg>
-            </div>
-
-            {/* Emblem Hover Card */}
-            <div className="absolute left-0 top-12 w-64 p-3 bg-[#121A23] backdrop-blur-md border border-white/[0.1] rounded-[14px] shadow-soft z-50 text-left text-xs pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-              <div className="flex items-center gap-2 pb-1.5 border-b border-white/[0.08] text-cyan-400 font-bold font-mono">
-                <Shield className="w-3.5 h-3.5 text-amber-400" />
-                <span>NTRO // MDA COMMAND</span>
-              </div>
-              <p className="text-[11px] text-slate-300 mt-1 leading-snug">
-                National Technical Research Organisation — Satellite SAR &amp; AIS Maritime Forensics Directorate.
-              </p>
-              <div className="mt-2 text-[10px] font-mono text-slate-400 flex items-center justify-between">
-                <span>CLASSIFICATION:</span>
-                <span className="text-amber-400 font-bold">RESTRICTED // PS-26143</span>
-              </div>
-            </div>
+          {/* BRAND LOGO ICON (MATCHING LANDING PAGE) */}
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-[12px] bg-[#0D131C] border border-cyan-500/40 p-2 flex items-center justify-center shadow-[0_0_15px_rgba(6,182,212,0.25)] group-hover:border-cyan-400 group-hover:shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all duration-200 shrink-0">
+            <Radar className="w-full h-full text-cyan-400 animate-pulse" />
           </div>
 
           {/* Title & Organization Subtitle */}
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap min-w-0">
-              <h1 className="text-sm sm:text-base font-bold tracking-tight text-white uppercase font-heading whitespace-nowrap truncate">
-                <span className="bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-400 bg-clip-text text-transparent group-hover:brightness-125 transition-all">
-                  AeroMarine SpillGuard
-                </span>
-              </h1>
+              <span className="text-sm sm:text-base font-bold tracking-tight text-white uppercase font-mono leading-none whitespace-nowrap truncate">
+                AEROMARINE <span className="text-cyan-400">SPILLGUARD</span>
+              </span>
             </div>
-            <span className="text-[10px] text-slate-400 font-mono tracking-wide hidden 2xl:block truncate">
-              DEFENCE SAR SATELLITE &amp; AIS VESSEL ATTRIBUTION CONSOLE
+            <span className="text-[10px] text-slate-400 font-mono tracking-wider mt-0.5 hidden 2xl:block truncate">
+              DEFENCE SAR &amp; AIS ATTRIBUTION SYSTEM · PS-26143
             </span>
           </div>
         </div>
@@ -440,122 +386,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </div>
 
-            {/* 2. SYSTEM HEALTH INDICATOR (With Diagnostic Popover) */}
-          <div className="relative" ref={healthRef}>
-            <button
-              onClick={() => setIsHealthOpen(!isHealthOpen)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-[10px] border transition shadow-soft ${
-                isHealthOpen
-                  ? 'bg-[#1B2530] border-emerald-500/60 text-emerald-200'
-                  : 'bg-[#121A23] border-white/[0.08] hover:border-emerald-500/40 text-slate-300'
-              }`}
-              title="System Health & Infrastructure Telemetry"
-            >
-              <div className="relative flex items-center justify-center">
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping absolute opacity-75"></div>
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-400"></div>
-              </div>
-              <div className="hidden lg:flex flex-col text-left leading-none">
-                <span className="text-[11px] font-mono font-bold text-emerald-400 flex items-center gap-1">
-                  SYS: NOMINAL
-                </span>
-                <span className="text-[9px] font-mono text-slate-400 mt-0.5">PostGIS • AI Ops</span>
-              </div>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
-            </button>
 
-            {/* Health Diagnostic Popover */}
-            {isHealthOpen && (
-              <div className="absolute right-0 top-12 w-80 p-3.5 bg-[#121A23]/95 backdrop-blur-md border border-white/[0.1] rounded-[14px] shadow-soft z-50 text-left font-mono">
-                <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 font-heading">
-                    <Activity className="w-4 h-4 text-emerald-400" />
-                    <span>SYSTEM HEALTH MONITOR</span>
-                  </div>
-                  <span className="px-1.5 py-0.5 text-[9px] bg-emerald-500/20 text-emerald-300 rounded font-semibold">
-                    100% OPERATIONAL
-                  </span>
-                </div>
-
-                <div className="mt-3 space-y-2 text-xs">
-                  {/* Database Subsystem */}
-                  <div className="flex items-center justify-between p-2 rounded-[10px] bg-[#1B2530] border border-white/[0.08]">
-                    <div className="flex items-center gap-2">
-                      <Database className="w-3.5 h-3.5 text-cyan-400" />
-                      <div>
-                        <div className="text-slate-200 text-[11px] font-semibold">PostgreSQL & PostGIS</div>
-                        <div className="text-[9px] text-slate-400">Spatial engine / QueuePool (10 conn)</div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> ONLINE
-                    </span>
-                  </div>
-
-                  {/* Satellite SAR Pipeline */}
-                  <div className="flex items-center justify-between p-2 rounded-[10px] bg-[#1B2530] border border-white/[0.08]">
-                    <div className="flex items-center gap-2">
-                      <Satellite className="w-3.5 h-3.5 text-blue-400" />
-                      <div>
-                        <div className="text-slate-200 text-[11px] font-semibold">SAR Imagery Ingestion</div>
-                        <div className="text-[9px] text-slate-400">Sentinel-1A/B C-Band SAR feed</div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> SYNCED
-                    </span>
-                  </div>
-
-                  {/* AIS Transponder Stream */}
-                  <div className="flex items-center justify-between p-2 rounded-[10px] bg-[#1B2530] border border-white/[0.08]">
-                    <div className="flex items-center gap-2">
-                      <Radio className="w-3.5 h-3.5 text-amber-400" />
-                      <div>
-                        <div className="text-slate-200 text-[11px] font-semibold">Live AIS Telemetry Engine</div>
-                        <div className="text-[9px] text-slate-400">NMEA decoding (18 pkts/sec)</div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> STREAMING
-                    </span>
-                  </div>
-
-                  {/* Metocean Drift Engine */}
-                  <div className="flex items-center justify-between p-2 rounded-[10px] bg-[#1B2530] border border-white/[0.08]">
-                    <div className="flex items-center gap-2">
-                      <Waves className="w-3.5 h-3.5 text-teal-400" />
-                      <div>
-                        <div className="text-slate-200 text-[11px] font-semibold">Metocean Leeway Simulator</div>
-                        <div className="text-[9px] text-slate-400">Runge-Kutta 4th order physics</div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" /> ACTIVE
-                    </span>
-                  </div>
-
-                  {/* AI Forensics */}
-                  <div className="flex items-center justify-between p-2 rounded-[10px] bg-[#1B2530] border border-white/[0.08]">
-                    <div className="flex items-center gap-2">
-                      <Cpu className="w-3.5 h-3.5 text-purple-400" />
-                      <div>
-                        <div className="text-slate-200 text-[11px] font-semibold">Custom Neural & AIS AI</div>
-                        <div className="text-[9px] text-slate-400">ResNet34 U-Net & MARPOL legal engine</div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold text-cyan-400 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> READY
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-3 pt-2 border-t border-white/[0.08] flex items-center justify-between text-[10px] text-slate-400">
-                  <span>Latency: <strong className="text-slate-200">14 ms</strong></span>
-                  <span>Uptime: <strong className="text-slate-200">99.98%</strong></span>
-                </div>
-              </div>
-            )}
-          </div>
 
           {/* 3. ACTIVE ALERTS COUNT BADGE & DROPDOWN */}
           <div className="relative shrink-0" ref={alertsRef}>
@@ -817,16 +648,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
 
-            {/* 2. AI Advisor Button (Primary Filled) */}
-            <button
-              id="btn-nav-ai-advisor"
-              onClick={onOpenForensicModal}
-              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-[10px] bg-gradient-to-r from-cyan-500 to-sky-500 hover:from-cyan-400 hover:to-sky-400 text-slate-950 font-mono font-bold text-xs uppercase tracking-wider shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_20px_rgba(6,182,212,0.45)] border border-cyan-300/40 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 focus:ring-offset-[#0B1118] active:scale-[0.98] transition-all duration-200 shrink-0 select-none whitespace-nowrap"
-              title="Open AI Forensic Advisor & Legal Dossier Generator"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-              <span>AI Advisor</span>
-            </button>
+
 
             {/* 4. Export Button (Secondary Outline - ALWAYS PERMANENTLY VISIBLE) */}
             <button
@@ -902,33 +724,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Metocean Hindcast</span>
           </button>
 
-          <button
-            onClick={() => onSelectTab('live-ais')}
-            className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-mono uppercase tracking-wider rounded-[8px] transition whitespace-nowrap shrink-0 ${
-              activeTab === 'live-ais'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 font-bold shadow-soft'
-                : 'text-emerald-400 hover:text-emerald-300 hover:bg-[#1B2530] border border-emerald-900/40'
-            }`}
-          >
-            <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-            <span>Live AIS ({liveVesselCount})</span>
-          </button>
+
         </div>
 
         {/* Case Study Switcher & Suspect Pill */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          {topCulprit && (
-            <div
-              onClick={() => onSelectTab('ais-analytics')}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-rose-950/80 border border-rose-600 text-[11px] font-mono cursor-pointer hover:bg-rose-900 transition-all duration-200 shadow-[0_0_10px_rgba(244,63,94,0.3)] shrink-0 whitespace-nowrap"
-              title="Click to view full culprit forensic attribution"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse"></span>
-              <span className="text-slate-300">#1 Suspect:</span>
-              <span className="text-white font-bold uppercase">{topCulprit.name}</span>
-              <span className="text-rose-300 font-bold">({topCulprit.attributionScore}%)</span>
-            </div>
-          )}
+
 
           <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-mono shrink-0">
             <span className="text-[10px] uppercase tracking-widest text-slate-400 whitespace-nowrap">Active Case:</span>

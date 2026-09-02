@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -17,15 +17,27 @@ import {
   Sparkles,
   Layers,
   RotateCcw,
+  Upload,
+  Image as ImageIcon,
+  CheckCircle2,
+  Cpu,
+  BarChart3,
+  Waves,
+  Sliders,
+  FileCheck2,
+  Compass,
+  AlertTriangle,
+  Info,
 } from 'lucide-react';
 
 interface GuideModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectTab: (tab: 'gis-map' | 'sar-studio' | 'ais-analytics' | 'metocean-drift' | 'live-ais') => void;
+  onOpenPipeline?: () => void;
 }
 
-export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, onSelectTab }) => {
+export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, onSelectTab, onOpenPipeline }) => {
   const [activeTab, setActiveTab] = useState<'pipeline' | 'sar-studio' | 'ais' | 'legal'>('pipeline');
 
   useEffect(() => {
@@ -41,18 +53,18 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, onSelec
 
   const TABS = [
     { id: 'pipeline', label: '1. 5-Step Pipeline', icon: Activity },
-    { id: 'sar-studio', label: '2. SAR & EO Studio', icon: Satellite },
+    { id: 'sar-studio', label: '2. SAR & EO Studio Guide', icon: Satellite },
     { id: 'ais', label: '3. AIS Motion & Gaps', icon: Ship },
     { id: 'legal', label: '4. UNCLOS & Evidence', icon: Shield },
   ] as const;
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150 select-none"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-3xl max-h-[82vh] bg-[#0C121A] border border-cyan-500/40 rounded-[16px] shadow-[0_20px_70px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden text-slate-200 font-sans"
+        className="relative w-full max-w-3xl max-h-[85vh] bg-[#0C121A] border border-cyan-500/40 rounded-[16px] shadow-[0_20px_70px_rgba(0,0,0,0.9)] flex flex-col overflow-hidden text-slate-200 font-sans"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -63,12 +75,12 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, onSelec
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-white font-mono tracking-tight">OPERATOR PLAYBOOK & WORKFLOW GUIDE</h2>
+                <h2 className="text-sm sm:text-base font-bold text-white font-mono tracking-tight">OPERATOR PLAYBOOK &amp; WORKFLOW GUIDE</h2>
                 <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold">
                   v3.0 Defence
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-sans">Step-by-step walkthrough for operating the 5-step pipeline and SAR Studio</p>
+              <p className="text-[11px] text-slate-400 font-sans">Step-by-step instructions for operating SAR &amp; EO Studio, custom image upload, and 5-step pipeline</p>
             </div>
           </div>
           <button
@@ -103,8 +115,140 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, onSelec
         </div>
 
         {/* Modal Content Body */}
-        <div className="flex-1 p-4 sm:p-5 overflow-y-auto space-y-3 font-mono text-xs text-slate-300">
-          {/* TAB 1: 5-STEP PIPELINE */}
+        <div className="flex-1 p-4 sm:p-5 overflow-y-auto space-y-4 font-mono text-xs text-slate-300">
+          {/* ─────────────────────────────────────────────────────────────
+              TAB 2: SAR & EO STUDIO (COMPREHENSIVE UPLOAD & RESULT GUIDE)
+             ───────────────────────────────────────────────────────────── */}
+          {activeTab === 'sar-studio' && (
+            <div className="space-y-4 font-sans">
+              {/* Top Banner */}
+              <div className="bg-[#141D28] p-3.5 rounded-[12px] border border-cyan-500/40 space-y-1">
+                <div className="text-cyan-300 font-bold flex items-center gap-2 text-xs font-mono">
+                  <Satellite className="w-4 h-4 text-cyan-400" />
+                  <span>SAR &amp; EO Studio: Image Upload &amp; Analysis User Guide</span>
+                </div>
+                <p className="text-slate-300 text-xs leading-relaxed">
+                  The <strong>SAR &amp; EO Studio</strong> allows operators to inspect microwave radar backscatter, upload custom satellite scenes, execute deep neural segmentation, and extract court-admissible slick geometry in real-time.
+                </p>
+              </div>
+
+              {/* STEP 1: How to Upload & Supported Formats */}
+              <div className="p-3.5 bg-[#101721] rounded-[12px] border border-white/[0.08] space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-mono font-bold text-amber-400">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>STEP 1: HOW TO UPLOAD SATELLITE IMAGES</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-[8px] bg-[#090F16] border border-white/[0.06] space-y-1">
+                    <span className="text-cyan-300 font-mono font-bold text-[11px]">📁 Upload Methods:</span>
+                    <ul className="text-slate-300 text-[11px] list-disc list-inside space-y-0.5">
+                      <li>Click the <strong>"Upload Custom SAR / EO Scene"</strong> button inside the studio.</li>
+                      <li>Or <strong>Drag &amp; Drop</strong> any satellite image or screenshot directly onto the radar viewport.</li>
+                    </ul>
+                  </div>
+
+                  <div className="p-2.5 rounded-[8px] bg-[#090F16] border border-white/[0.06] space-y-1">
+                    <span className="text-emerald-300 font-mono font-bold text-[11px]">📋 Supported File Formats:</span>
+                    <ul className="text-slate-300 text-[11px] list-disc list-inside space-y-0.5">
+                      <li><strong>GeoTIFF</strong> (<code className="text-cyan-300">.tif</code>, <code className="text-cyan-300">.tiff</code>) with georeference tags.</li>
+                      <li><strong>Standard Images</strong> (<code className="text-cyan-300">.png</code>, <code className="text-cyan-300">.jpg</code>, <code className="text-cyan-300">.jpeg</code>, <code className="text-cyan-300">.webp</code>).</li>
+                      <li><strong>File Size</strong>: Up to 50 MB per satellite scene.</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              {/* STEP 2: Which Type of Images to Upload */}
+              <div className="p-3.5 bg-[#101721] rounded-[12px] border border-white/[0.08] space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-mono font-bold text-purple-400">
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>STEP 2: WHICH TYPES OF IMAGERY TO USE</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-[8px] bg-[#090F16] border border-white/[0.06] space-y-1">
+                    <div className="flex items-center gap-1.5 text-cyan-300 font-mono font-bold text-[11px]">
+                      <Satellite className="w-3 h-3 text-cyan-400" />
+                      <span>1. SAR Microwave Radar (Recommended)</span>
+                    </div>
+                    <p className="text-slate-300 text-[11px] leading-relaxed">
+                      • <strong>Sentinel-1 C-Band</strong>, <strong>RADARSAT-2</strong>, <strong>TerraSAR-X</strong>, <strong>ALOS-2</strong>.<br />
+                      • Use <strong>VV Polarization</strong> (vertical co-pol) for clear ocean wave damping or <strong>VH</strong> for ship targets.
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 rounded-[8px] bg-[#090F16] border border-white/[0.06] space-y-1">
+                    <div className="flex items-center gap-1.5 text-purple-300 font-mono font-bold text-[11px]">
+                      <Sparkles className="w-3 h-3 text-purple-400" />
+                      <span>2. Optical Multi-Spectral (EO)</span>
+                    </div>
+                    <p className="text-slate-300 text-[11px] leading-relaxed">
+                      • <strong>Sentinel-2 MSI</strong> or <strong>Landsat-8/9</strong> true-color RGB / SWIR.<br />
+                      • Used to validate look-alikes, river sediment plumes, and biogenic algae blooms.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* STEP 3: How to Process & View Results */}
+              <div className="p-3.5 bg-[#101721] rounded-[12px] border border-white/[0.08] space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-mono font-bold text-emerald-400">
+                  <Cpu className="w-3.5 h-3.5" />
+                  <span>STEP 3: HOW TO RUN ANALYSIS &amp; VIEW RESULTS</span>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div className="p-2.5 rounded-[8px] bg-[#090F16] border border-white/[0.06] space-y-1">
+                    <span className="text-purple-300 font-mono font-bold text-[11px]">Click on "AI Spectral &amp; Look-Alike Validation":</span>
+                    <p className="text-slate-300 text-[11px]">
+                      Click on <strong>"AI Spectral &amp; Look-Alike Validation"</strong>. The deep learning model identifies dark ocean clusters, separates look-alikes, and creates clean vector polygons.
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 rounded-[8px] bg-[#090F16] border border-white/[0.06] space-y-1">
+                    <span className="text-emerald-300 font-mono font-bold text-[11px]">Reading Calculated Forensic Properties:</span>
+                    <div className="grid grid-cols-2 gap-1.5 mt-1 text-[10px] font-mono">
+                      <div className="p-1.5 rounded bg-[#070B10] text-slate-300 border border-white/[0.04]">
+                        • <strong>Surface Area:</strong> Precise slick size in km² &amp; Ha.
+                      </div>
+                      <div className="p-1.5 rounded bg-[#070B10] text-slate-300 border border-white/[0.04]">
+                        • <strong>Volume:</strong> Estimated barrels (bbl) via Bonn-4 code.
+                      </div>
+                      <div className="p-1.5 rounded bg-[#070B10] text-slate-300 border border-white/[0.04]">
+                        • <strong>Bragg Damping:</strong> 8-12 dB wave damping cross-section.
+                      </div>
+                      <div className="p-1.5 rounded bg-[#070B10] text-slate-300 border border-white/[0.04]">
+                        • <strong>Wind Test:</strong> Validates &gt;4 kts to rule out false positives.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400 font-mono">
+                  Ready to test with live satellite scenes or custom uploads.
+                </span>
+                <button
+                  onClick={() => {
+                    onSelectTab('sar-studio');
+                    onClose();
+                  }}
+                  className="w-full sm:w-auto py-2 px-4 bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-500 hover:to-cyan-500 text-white font-bold rounded-[8px] flex items-center justify-center gap-1.5 transition text-xs font-mono shadow-md"
+                >
+                  <Satellite className="w-3.5 h-3.5" />
+                  <span>OPEN SAR &amp; EO STUDIO NOW</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ─────────────────────────────────────────────────────────────
+              TAB 1: 5-STEP PIPELINE
+             ───────────────────────────────────────────────────────────── */}
           {activeTab === 'pipeline' && (
             <div className="space-y-3">
               <div className="bg-[#141D28] p-3 rounded-[12px] border border-cyan-500/30 space-y-1">
@@ -137,7 +281,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, onSelec
               </div>
 
               <div className="p-2.5 bg-[#101721] rounded-[10px] border border-white/[0.06] space-y-0.5">
-                <div className="text-purple-300 font-bold text-[11px]">04 & 05 · Evidence Ladder & Legal Dossier</div>
+                <div className="text-purple-300 font-bold text-[11px]">04 &amp; 05 · Evidence Ladder &amp; Legal Dossier</div>
                 <p className="text-slate-400 font-sans text-[11px]">Audits UNCLOS Article 211 / MARPOL Annex I compliance and exports a SHA-256 sealed prosecution bundle.</p>
               </div>
 
@@ -145,73 +289,29 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, onSelec
                 <button
                   onClick={() => {
                     onSelectTab('gis-map');
+                    if (onOpenPipeline) {
+                      onOpenPipeline();
+                    }
                     onClose();
                   }}
                   className="py-2 px-3.5 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-[8px] flex items-center gap-1.5 transition text-xs"
                 >
-                  <span>Launch GIS Map & Open Pipeline</span>
+                  <span>Launch GIS Map &amp; Open Pipeline</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
           )}
 
-          {/* TAB 2: SAR & EO STUDIO */}
-          {activeTab === 'sar-studio' && (
-            <div className="space-y-3">
-              <div className="bg-[#141D28] p-3 rounded-[12px] border border-purple-500/30 space-y-1">
-                <div className="text-purple-300 font-bold flex items-center gap-1.5 text-xs">
-                  <Satellite className="w-3.5 h-3.5" />
-                  <span>How to Operate & Test the Real Working SAR & EO Studio</span>
-                </div>
-                <p className="text-slate-300 font-sans text-xs leading-relaxed">
-                  Click the <strong>"SAR & EO STUDIO"</strong> tab on the top menu to access dedicated radar analytics:
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="p-2.5 bg-[#101721] rounded-[10px] border border-white/[0.06] space-y-1">
-                  <div className="text-white font-bold text-[11px] text-cyan-300">1. Dual-Polarization Channels (VV vs. VH)</div>
-                  <p className="text-slate-400 font-sans text-[11px]">
-                    Switch between <strong>VV</strong> (co-polarization, reveals ocean surface capillary wave roughness) and <strong>VH</strong> (cross-polarization, reveals metallic ship hulls).
-                  </p>
-                </div>
-                <div className="p-2.5 bg-[#101721] rounded-[10px] border border-white/[0.06] space-y-1">
-                  <div className="text-white font-bold text-[11px] text-purple-300">2. Real U-Net Deep Learning Inference</div>
-                  <p className="text-slate-400 font-sans text-[11px]">
-                    Click <strong>"Run Neural Segmentation"</strong> to execute the ResNet34 U-Net model and distinguish mineral oil from algal blooms with &gt;98% accuracy.
-                  </p>
-                </div>
-                <div className="p-2.5 bg-[#101721] rounded-[10px] border border-white/[0.06] space-y-1">
-                  <div className="text-white font-bold text-[11px] text-emerald-300">3. Bragg Damping Profile Chart</div>
-                  <p className="text-slate-400 font-sans text-[11px]">
-                    Inspect the cross-sectional backscatter graph showing a 9 dB drop in radar reflection over the oil slick center.
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-end">
-                <button
-                  onClick={() => {
-                    onSelectTab('sar-studio');
-                    onClose();
-                  }}
-                  className="py-2 px-3.5 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-[8px] flex items-center gap-1.5 transition text-xs"
-                >
-                  <span>Open SAR & EO Studio</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: AIS ATTRIBUTION */}
+          {/* ─────────────────────────────────────────────────────────────
+              TAB 3: AIS ATTRIBUTION
+             ───────────────────────────────────────────────────────────── */}
           {activeTab === 'ais' && (
             <div className="space-y-3">
               <div className="bg-[#141D28] p-3 rounded-[12px] border border-rose-500/30 space-y-1">
                 <div className="text-rose-300 font-bold flex items-center gap-1.5 text-xs">
                   <Ship className="w-3.5 h-3.5" />
-                  <span>AIS Vessel Attribution & Motion Mechanics</span>
+                  <span>AIS Vessel Attribution &amp; Motion Mechanics</span>
                 </div>
                 <p className="text-slate-300 font-sans text-xs leading-relaxed">
                   Real-time and historical vessel tracking correlated with oceanographic drift models:
@@ -254,13 +354,15 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose, onSelec
             </div>
           )}
 
-          {/* TAB 4: UNCLOS & LEGAL */}
+          {/* ─────────────────────────────────────────────────────────────
+              TAB 4: UNCLOS & LEGAL
+             ───────────────────────────────────────────────────────────── */}
           {activeTab === 'legal' && (
             <div className="space-y-3">
               <div className="bg-[#141D28] p-3 rounded-[12px] border border-emerald-500/30 space-y-1">
                 <div className="text-emerald-300 font-bold flex items-center gap-1.5 text-xs">
                   <Shield className="w-3.5 h-3.5" />
-                  <span>MARPOL & UNCLOS Legal Enforcement Framework</span>
+                  <span>MARPOL &amp; UNCLOS Legal Enforcement Framework</span>
                 </div>
                 <p className="text-slate-300 font-sans text-xs leading-relaxed">
                   Certified chain of custody protocols for coastal state prosecution:

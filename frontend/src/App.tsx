@@ -43,6 +43,7 @@ export default function App() {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isEvidencePreviewOpen, setIsEvidencePreviewOpen] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [isPipelineOpen, setIsPipelineOpen] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(false);
 
   // Hash listener for seamless routing
@@ -225,6 +226,8 @@ export default function App() {
               onChangeHoursOffset={setCurrentHoursOffset}
               isDemoMode={isDemoMode}
               isActive={activeTab === 'gis-map'}
+              isPipelineOpen={isPipelineOpen}
+              onTogglePipeline={setIsPipelineOpen}
             />
           </div>
           {/* Bottom Timeline Scrubber */}
@@ -313,6 +316,10 @@ export default function App() {
         isOpen={isGuideOpen}
         onClose={() => setIsGuideOpen(false)}
         onSelectTab={setActiveTab}
+        onOpenPipeline={() => {
+          setActiveTab('gis-map');
+          setIsPipelineOpen(true);
+        }}
       />
     </div>
   );
