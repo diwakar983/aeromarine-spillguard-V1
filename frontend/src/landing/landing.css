@@ -1,0 +1,129 @@
+/* ═══════════════════════════════════════════════════════════════
+   AEROMARINE SPILLGUARD — Tactical Maritime Command Landing Page
+   ═══════════════════════════════════════════════════════════════ */
+
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+:root {
+  --as-bg: #070B10;
+  --as-bg-card: #0D131C;
+  --as-bg-card-hover: #131B27;
+  --as-border: rgba(255, 255, 255, 0.08);
+  --as-border-cyan: rgba(6, 182, 212, 0.3);
+  --as-cyan: #38bdf8;
+  --as-cyan-bright: #06b6d4;
+  --as-cyan-glow: rgba(6, 182, 212, 0.15);
+  --as-emerald: #10b981;
+  --as-amber: #f59e0b;
+  --as-crimson: #ef4444;
+  --as-mono: 'JetBrains Mono', monospace;
+  --as-heading: 'Space Grotesk', system-ui, sans-serif;
+  --as-sans: 'Inter', system-ui, sans-serif;
+}
+
+body.landing-active,
+body.landing-active #root {
+  height: auto;
+  min-height: 100vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-color: var(--as-bg);
+}
+
+.as-landing {
+  background-color: var(--as-bg);
+  color: #f1f5f9;
+  font-family: var(--as-sans);
+  min-height: 100vh;
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* Tactical Background Grid & Gradients */
+.as-grid-pattern {
+  background-size: 40px 40px;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+}
+
+.as-radar-glow {
+  background: radial-gradient(circle at 50% 30%, rgba(6, 182, 212, 0.12) 0%, rgba(14, 165, 233, 0.04) 40%, transparent 70%);
+}
+
+.as-card-glass {
+  background: rgba(13, 19, 28, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+}
+
+.as-card-glass:hover {
+  border-color: rgba(56, 189, 248, 0.35);
+  box-shadow: 0 12px 40px 0 rgba(6, 182, 212, 0.12);
+}
+
+.as-btn-glow {
+  box-shadow: 0 0 20px rgba(6, 182, 212, 0.4);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.as-btn-glow:hover {
+  box-shadow: 0 0 30px rgba(6, 182, 212, 0.7);
+  transform: translateY(-2px);
+}
+
+/* Video Background Effects */
+.as-hero-video-container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.as-hero-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: contrast(1.15) brightness(0.65) saturate(1.2);
+}
+
+.as-video-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(7, 11, 16, 0.4) 0%, rgba(7, 11, 16, 0.85) 70%, #070B10 100%);
+  z-index: 1;
+}
+
+/* Radar Sweep Animation */
+@keyframes radar-sweep {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.as-radar-beam {
+  animation: radar-sweep 4s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.05); }
+}
+
+.as-pulse-glow {
+  animation: pulse-glow 3s ease-in-out infinite;
+}
+
+/* Scanline Effect */
+.as-scanline {
+  background: linear-gradient(
+    to bottom,
+    transparent 50%,
+    rgba(0, 0, 0, 0.25) 51%
+  );
+  background-size: 100% 4px;
+}

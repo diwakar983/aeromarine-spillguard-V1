@@ -15,6 +15,7 @@ import { ForensicDossierModal } from './components/ForensicDossierModal';
 import { UploadCustomDataModal } from './components/UploadCustomDataModal';
 import { EvidenceReportPreviewModal } from './components/EvidenceReportPreviewModal';
 import { GuideModal } from './components/GuideModal';
+import LandingPage from './landing/LandingPage';
 import { mockIncidents } from './data/mockIncidents';
 import { IncidentCaseStudy, AisVessel, MetoceanConditions, LiveAisVessel, DriftTrajectoryStep } from './types';
 import { computeHindcastTrajectory, computeForecastTrajectory } from './services/driftModel';
@@ -22,6 +23,13 @@ import { evaluateVesselAttributions } from './services/aisCorrelation';
 import { fetchLiveAisFeed } from './services/liveAisService';
 
 export default function App() {
+  const [viewMode, setViewMode] = useState<'landing' | 'command-center'>(() => {
+    if (typeof window !== 'undefined') {
+      if (window.location.hash === '#command-center') return 'command-center';
+    }
+    return 'landing';
+  });
+
   const [incidents, setIncidents] = useState<IncidentCaseStudy[]>(mockIncidents);
   const [activeIncident, setActiveIncident] = useState<IncidentCaseStudy>(mockIncidents[0]);
   const [activeTab, setActiveTab] = useState<'gis-map' | 'sar-studio' | 'ais-analytics' | 'metocean-drift' | 'live-ais'>('gis-map');
@@ -36,6 +44,19 @@ export default function App() {
   const [isEvidencePreviewOpen, setIsEvidencePreviewOpen] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(false);
+
+  // Hash listener for seamless routing
+  React.useEffect(() => {
+    const handleHashChange = () => {
+      if (window.location.hash === '#command-center') {
+        setViewMode('command-center');
+      } else if (window.location.hash === '#landing' || window.location.hash === '#platform') {
+        setViewMode('landing');
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   // Synchronized step selection handler
   const handleSelectHindcastStep = (
@@ -140,6 +161,17 @@ export default function App() {
     setCurrentHoursOffset(0);
   };
 
+  if (viewMode === 'landing') {
+    return (
+      <LandingPage
+        onOpenCommandCenter={() => {
+          setViewMode('command-center');
+          window.location.hash = '#command-center';
+        }}
+      />
+    );
+  }
+
   return (
     <div className={`flex flex-col h-screen w-screen overflow-hidden bg-[#0B1118] text-slate-100 font-sans select-none ${isDemoMode ? 'demo-mode' : ''}`}>
       {/* Top Navbar */}
@@ -167,6 +199,10 @@ export default function App() {
         isDemoMode={isDemoMode}
         onToggleDemoMode={() => setIsDemoMode((prev) => !prev)}
         onOpenGuideModal={() => setIsGuideOpen(true)}
+        onOpenLanding={() => {
+          setViewMode('landing');
+          window.location.hash = '#platform';
+        }}
       />
 
       {/* Main Content Area */}

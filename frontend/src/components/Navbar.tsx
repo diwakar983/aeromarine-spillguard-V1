@@ -69,6 +69,7 @@ interface NavbarProps {
   isDemoMode?: boolean;
   onToggleDemoMode?: () => void;
   onOpenGuideModal?: () => void;
+  onOpenLanding?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -86,6 +87,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   isDemoMode = false,
   onToggleDemoMode,
   onOpenGuideModal,
+  onOpenLanding,
 }) => {
   const topCulprit = activeIncident.vessels[0];
 
@@ -312,11 +314,14 @@ export const Navbar: React.FC<NavbarProps> = ({
          ───────────────────────────────────────────────────────────── */}
       <div className="h-14 flex items-center justify-between px-3 sm:px-4 lg:px-6 gap-2 lg:gap-3 border-b border-white/[0.08] bg-[#0B1118] min-w-0 w-full">
         {/* LEFT SECTION: NTRO Emblem Placeholder & Tactical Title */}
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink">
+        <div 
+          onClick={onOpenLanding}
+          className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink cursor-pointer group"
+          title="Click to view Landing Page & System Overview"
+        >
           {/* NTRO EMBLEM PLACEHOLDER */}
           <div
-            className="group relative flex items-center justify-center cursor-help shrink-0"
-            title="National Technical Research Organisation - Maritime Domain Awareness & GEOSPATIAL Intelligence Command"
+            className="group relative flex items-center justify-center shrink-0"
           >
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-[12px] bg-[#121A23] border border-cyan-500/30 p-1.5 flex items-center justify-center shadow-soft group-hover:border-cyan-400 group-hover:shadow-[0_0_12px_rgba(6,182,212,0.25)] transition-all duration-200">
               {/* Tactical Insignia SVG */}
@@ -358,7 +363,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span>NTRO // MDA COMMAND</span>
               </div>
               <p className="text-[11px] text-slate-300 mt-1 leading-snug">
-                National Technical Research Organisation — Satellite SAR & AIS Maritime Forensics Directorate.
+                National Technical Research Organisation — Satellite SAR &amp; AIS Maritime Forensics Directorate.
               </p>
               <div className="mt-2 text-[10px] font-mono text-slate-400 flex items-center justify-between">
                 <span>CLASSIFICATION:</span>
@@ -371,26 +376,39 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap min-w-0">
               <h1 className="text-sm sm:text-base font-bold tracking-tight text-white uppercase font-heading whitespace-nowrap truncate">
-                <span className="bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-400 bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-400 bg-clip-text text-transparent group-hover:brightness-125 transition-all">
                   AeroMarine SpillGuard
                 </span>
               </h1>
             </div>
             <span className="text-[10px] text-slate-400 font-mono tracking-wide hidden 2xl:block truncate">
-              DEFENCE SAR SATELLITE & AIS VESSEL ATTRIBUTION CONSOLE
+              DEFENCE SAR SATELLITE &amp; AIS VESSEL ATTRIBUTION CONSOLE
             </span>
           </div>
         </div>
 
-        {/* OPERATOR GUIDE & WORKFLOW MANUAL BUTTON */}
-        <button
-          onClick={onOpenGuideModal}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#121A23] hover:bg-[#1B2530] border border-cyan-500/30 hover:border-cyan-400 text-cyan-300 hover:text-cyan-200 transition shadow-soft font-mono text-xs font-bold shrink-0 hover:scale-[1.02] active:scale-[0.98]"
-          title="Open Operator Guide & Workflow Playbook"
-        >
-          <HelpCircle className="w-3.5 h-3.5 text-cyan-400" />
-          <span>GUIDE</span>
-        </button>
+        {/* TOP NAVIGATION ACTIONS (LANDING PAGE + GUIDE) */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* LANDING PAGE BUTTON */}
+          <button
+            onClick={onOpenLanding}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#121A23] hover:bg-[#1B2530] border border-white/[0.1] hover:border-cyan-400/60 text-slate-300 hover:text-white transition shadow-soft font-mono text-xs font-medium shrink-0 hover:scale-[1.02] active:scale-[0.98]"
+            title="Return to Landing Page & Architecture Overview"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="hidden sm:inline">LANDING</span>
+          </button>
+
+          {/* OPERATOR GUIDE & WORKFLOW MANUAL BUTTON */}
+          <button
+            onClick={onOpenGuideModal}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#121A23] hover:bg-[#1B2530] border border-cyan-500/30 hover:border-cyan-400 text-cyan-300 hover:text-cyan-200 transition shadow-soft font-mono text-xs font-bold shrink-0 hover:scale-[1.02] active:scale-[0.98]"
+            title="Open Operator Guide & Workflow Playbook"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-cyan-400" />
+            <span>GUIDE</span>
+          </button>
+        </div>
 
         {/* CENTER & RIGHT SECTION WRAPPER */}
         <div className="flex items-center gap-2 lg:gap-3 min-w-0 shrink-0">
