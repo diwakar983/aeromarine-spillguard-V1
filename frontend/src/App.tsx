@@ -21,6 +21,7 @@ import { IncidentCaseStudy, AisVessel, MetoceanConditions, LiveAisVessel, DriftT
 import { computeHindcastTrajectory, computeForecastTrajectory } from './services/driftModel';
 import { evaluateVesselAttributions } from './services/aisCorrelation';
 import { fetchLiveAisFeed } from './services/liveAisService';
+import { getApiUrl } from './services/apiConfig';
 
 export default function App() {
   const [viewMode, setViewMode] = useState<'landing' | 'command-center'>(() => {
@@ -57,6 +58,11 @@ export default function App() {
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  // Pre-warm the Render backend in the background so it is awake when user exports PDF
+  React.useEffect(() => {
+    fetch(getApiUrl('/api/health')).catch(() => {});
   }, []);
 
   // Synchronized step selection handler

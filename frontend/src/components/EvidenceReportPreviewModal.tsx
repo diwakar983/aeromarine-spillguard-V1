@@ -166,28 +166,36 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
         body: JSON.stringify(payload),
       });
 
-      // If backend is cold-starting on free tier (502 / 504), wait 4 seconds and auto-retry once
-      if (response.status === 502 || response.status === 504) {
+      // Progressive auto-retry loop: Render free-tier cold-starts take 45-60s
+      let retryCount = 0;
+      const maxRetries = 6;
+      while ((response.status === 502 || response.status === 503 || response.status === 504) && retryCount < maxRetries) {
+        retryCount++;
+        const waitSec = 7;
         setToastMessage({
           type: 'error',
-          text: 'Backend service is warming up on free tier. Retrying export in 3 seconds...',
+          text: `Backend is waking up (Render free tier spin-up). Attempt ${retryCount}/${maxRetries}. Retrying in ${waitSec}s... or click "Print Report" anytime.`,
         });
-        await new Promise((r) => setTimeout(r, 3500));
-        response = await fetch(exportUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...authService.getAuthHeaders(),
-          },
-          body: JSON.stringify(payload),
-        });
+        await new Promise((r) => setTimeout(r, waitSec * 1000));
+        try {
+          response = await fetch(exportUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...authService.getAuthHeaders(),
+            },
+            body: JSON.stringify(payload),
+          });
+        } catch {
+          // Network error while waking up, loop continues
+        }
       }
 
       if (!response.ok) {
         if (response.status === 404) {
-          throw new Error('Export returned status 404. Backend endpoint not reachable on Vercel. Please ensure Render backend is configured in vercel.json or VITE_API_BASE_URL, or use the Print button.');
-        } else if (response.status === 502 || response.status === 503) {
-          throw new Error('Backend is sleeping (Render free tier spin-down). Please allow 30-50 seconds for cold start or use the Print button.');
+          throw new Error('Export returned status 404. Backend endpoint not reachable. Please ensure Render backend is configured or use the Print button.');
+        } else if (response.status === 502 || response.status === 503 || response.status === 504) {
+          throw new Error('Render backend is taking longer than 45s to boot up. Please click "Print Report" to save as PDF immediately, or try Export PDF again.');
         }
         throw new Error(`Export returned status ${response.status}. Please ensure backend is active or use the Print button.`);
       }
