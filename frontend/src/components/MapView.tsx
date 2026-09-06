@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import L from 'leaflet';
 import {
   Layers,
@@ -92,6 +92,26 @@ const BASEMAP_CONFIGS: Record<BaseMapType, { name: string; url: string; subdomai
   },
 };
 
+// Crisp Tactical Naval Vessel SVG Sprite (0 network requests, 0ms load time, flawless vector rendering)
+function getTacticalShipSvg(color: string, strokeColor = '#ffffff') {
+  return `
+    <svg viewBox="0 0 36 36" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg" class="filter drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+      <!-- Vessel Hull Outer Glow/Shadow -->
+      <path d="M18 2 L25 12 L24 28 L21 33 L15 33 L12 28 L11 12 Z" fill="${color}" fill-opacity="0.25" />
+      <!-- Main Hull -->
+      <path d="M18 3 L24 12 L23 27 L20 32 L16 32 L13 27 L12 12 Z" fill="${color}" stroke="${strokeColor}" stroke-width="1.2" stroke-linejoin="round" />
+      <!-- Superstructure / Deckhouse -->
+      <rect x="15" y="15" width="6" height="8" rx="1.5" fill="#0f172a" stroke="${strokeColor}" stroke-width="0.8" />
+      <!-- Bridge Wing / Nav Bridge -->
+      <rect x="14" y="17" width="8" height="3" rx="0.5" fill="${color}" fill-opacity="0.9" />
+      <!-- Forward Mast / Bow Heading Needle -->
+      <line x1="18" y1="4" x2="18" y2="10" stroke="${strokeColor}" stroke-width="1.2" stroke-linecap="round" />
+      <!-- Stern Wake / Propulsion Indicator -->
+      <circle cx="18" cy="30" r="1.2" fill="${strokeColor}" />
+    </svg>
+  `;
+}
+
 interface MapViewProps {
   incident: IncidentCaseStudy;
   currentHoursOffset: number; // For timeline scrubbing (-12 to +24)
@@ -127,9 +147,22 @@ export const MapView: React.FC<MapViewProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
-  const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const sarLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const featuresLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const vesselsLayerGroupRef = useRef<L.LayerGroup | null>(null);
+  const liveAisLayerGroupRef = useRef<L.LayerGroup | null>(null);
   const baseTileLayerRef = useRef<L.TileLayer | null>(null);
   const vesselMarkersRef = useRef<{ [mmsi: string]: L.Marker }>({});
+
+  // Memoize SAR backscatter raster texture so it is generated ONCE per incident and never recomputed on live ticks
+  const cachedSarTexture = useMemo(() => {
+    try {
+      return createSyntheticSarTexture(768, 768, incident.geometry?.orientationDeg || 45);
+    } catch (e) {
+      console.warn('SAR texture generation fallback:', e);
+      return '';
+    }
+  }, [incident.id, incident.geometry?.orientationDeg]);
 
   const [baseMapType, setBaseMapType] = useState<BaseMapType>('satellite');
   const [showBasemapDropdown, setShowBasemapDropdown] = useState(false);
@@ -265,7 +298,10 @@ export const MapView: React.FC<MapViewProps> = ({
       map.attributionControl.addAttribution('NTRO Forensics | Sentinel-1 SAR | AIS MarineTraffic');
 
       mapInstanceRef.current = map;
-      layerGroupRef.current = L.layerGroup().addTo(map);
+      sarLayerGroupRef.current = L.layerGroup().addTo(map);
+      featuresLayerGroupRef.current = L.layerGroup().addTo(map);
+      vesselsLayerGroupRef.current = L.layerGroup().addTo(map);
+      liveAisLayerGroupRef.current = L.layerGroup().addTo(map);
 
       // Add Initial Base Tile Layer
       const cfg = BASEMAP_CONFIGS[baseMapType] || BASEMAP_CONFIGS.satellite;
@@ -417,21 +453,77 @@ export const MapView: React.FC<MapViewProps> = ({
     tileLayer.bringToBack();
   }, [baseMapType]);
 
-  // Update Overlay Elements (Flicker-free vector, polygon, and vessel overlays)
+  // 1. Dedicated SAR Scene Raster & Swath Layer (Updates only on SAR visibility, opacity, or incident change)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    // Clear previous vector overlays only
-    if (layerGroupRef.current) {
-      layerGroupRef.current.clearLayers();
-    } else {
-      layerGroupRef.current = L.layerGroup().addTo(map);
+    if (!sarLayerGroupRef.current) {
+      sarLayerGroupRef.current = L.layerGroup().addTo(map);
     }
-    const layerGroup = layerGroupRef.current;
-    vesselMarkersRef.current = {};
+    const sarGroup = sarLayerGroupRef.current;
+    sarGroup.clearLayers();
 
-    // 0. India EEZ Boundary & MARPOL Special Areas Layer (from NTRO maritime specs)
+    // SAR Scene Image Overlay (Sentinel-1 C-Band radar backscatter speckle raster within swath footprint)
+    if (layersVisible.sarImage !== false && incident.satellite?.swathPolygon && incident.satellite.swathPolygon.length >= 3) {
+      const lats = incident.satellite.swathPolygon.map((p) => p[0]);
+      const lons = incident.satellite.swathPolygon.map((p) => p[1]);
+      const southLat = Math.min(...lats);
+      const northLat = Math.max(...lats);
+      const westLon = Math.min(...lons);
+      const eastLon = Math.max(...lons);
+      const imageBounds: [[number, number], [number, number]] = [
+        [southLat, westLon],
+        [northLat, eastLon],
+      ];
+
+      const sarImageUrl = incident.satellite.rawImageUrl || cachedSarTexture;
+      if (sarImageUrl) {
+        const sarImageOverlay = L.imageOverlay(sarImageUrl, imageBounds, {
+          opacity: (layerOpacity / 100) * 0.72,
+          interactive: false,
+          className: 'sar-radar-raster-overlay',
+        });
+
+        sarImageOverlay.on('error', () => {
+          if (cachedSarTexture && sarImageUrl !== cachedSarTexture) {
+            sarImageOverlay.setUrl(cachedSarTexture);
+          }
+        });
+
+        sarGroup.addLayer(sarImageOverlay);
+      }
+    }
+
+    // SAR Swath Bounding Footprint Layer
+    if (layersVisible.sarSwath && incident.satellite?.swathPolygon) {
+      const swath = L.polygon(incident.satellite.swathPolygon, {
+        color: '#06b6d4',
+        weight: 1.5,
+        dashArray: '6, 6',
+        fillColor: '#0891b2',
+        fillOpacity: layersVisible.sarImage === false ? 0.08 : 0.02,
+      });
+      swath.bindTooltip(
+        `<div class="text-xs font-mono"><strong>SAR Swath</strong>: ${incident.satellite.satelliteName} (${incident.satellite.sensorType.split(' ')[0]})<br/><span class="text-[10px] text-slate-400">Res: ${incident.satellite.resolutionMeters}m | Pass: ${incident.satellite.orbitPass}</span></div>`,
+        { sticky: true }
+      );
+      sarGroup.addLayer(swath);
+    }
+  }, [incident.id, incident.satellite, cachedSarTexture, layersVisible.sarImage, layersVisible.sarSwath, layerOpacity]);
+
+  // 2. Dedicated GIS Polygons, EEZ, Slicks, Hindcast & Forecast Trajectories Layer
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (!featuresLayerGroupRef.current) {
+      featuresLayerGroupRef.current = L.layerGroup().addTo(map);
+    }
+    const layerGroup = featuresLayerGroupRef.current;
+    layerGroup.clearLayers();
+
+    // India EEZ Boundary & MARPOL Special Areas Layer (from NTRO maritime specs)
     if (layersVisible.eez !== false) {
       const indiaEezCoords: [number, number][] = [
         [8.0, 68.0],
@@ -486,56 +578,8 @@ export const MapView: React.FC<MapViewProps> = ({
       layerGroup.addLayer(marpolPolygon);
     }
 
-    // 1. SAR Scene Image Overlay (Sentinel-1 C-Band radar backscatter speckle raster within swath footprint)
-    if (layersVisible.sarImage !== false && incident.satellite.swathPolygon && incident.satellite.swathPolygon.length >= 3) {
-      const lats = incident.satellite.swathPolygon.map((p) => p[0]);
-      const lons = incident.satellite.swathPolygon.map((p) => p[1]);
-      const southLat = Math.min(...lats);
-      const northLat = Math.max(...lats);
-      const westLon = Math.min(...lons);
-      const eastLon = Math.max(...lons);
-      const imageBounds: [[number, number], [number, number]] = [
-        [southLat, westLon],
-        [northLat, eastLon],
-      ];
-
-      const deg = incident.geometry.orientationDeg || 62;
-      const textureDataUrl = createSyntheticSarTexture(768, 768, deg, 0.65);
-      const sarImageUrl = incident.satellite.rawImageUrl || textureDataUrl;
-
-      const sarImageOverlay = L.imageOverlay(sarImageUrl, imageBounds, {
-        opacity: (layerOpacity / 100) * 0.72,
-        interactive: false,
-        className: 'sar-radar-raster-overlay',
-      });
-
-      // Handle loading error by falling back to immediate Canvas Data URL
-      sarImageOverlay.on('error', () => {
-        sarImageOverlay.setUrl(textureDataUrl);
-      });
-
-      layerGroup.addLayer(sarImageOverlay);
-    }
-
-    // 1b. SAR Swath Bounding Footprint Layer
-    if (layersVisible.sarSwath && incident.satellite.swathPolygon) {
-      const swath = L.polygon(incident.satellite.swathPolygon, {
-        color: '#06b6d4',
-        weight: 1.5,
-        dashArray: '6, 6',
-        fillColor: '#0891b2',
-        fillOpacity: layersVisible.sarImage === false ? 0.08 : 0.02,
-      });
-      swath.bindTooltip(
-        `<div class="text-xs font-mono"><strong>SAR Swath</strong>: ${incident.satellite.satelliteName} (${incident.satellite.sensorType.split(' ')[0]})<br/><span class="text-[10px] text-slate-400">Res: ${incident.satellite.resolutionMeters}m | Pass: ${incident.satellite.orbitPass}</span></div>`,
-        { sticky: true }
-      );
-      layerGroup.addLayer(swath);
-    }
-
-    // 2. Oil Spill Polygon Layer with Multi-Layered Glow & Depth
-    if (layersVisible.oilSlick && incident.geometry.polygon) {
-      // Atmospheric Outer Glow boundary
+    // Oil Spill Polygon Layer with Multi-Layered Glow & Depth
+    if (layersVisible.oilSlick && incident.geometry?.polygon) {
       const slickAmbientGlow = L.polygon(incident.geometry.polygon, {
         color: '#f43f5e',
         weight: 8,
@@ -545,7 +589,6 @@ export const MapView: React.FC<MapViewProps> = ({
       });
       layerGroup.addLayer(slickAmbientGlow);
 
-      // Core Dark Slick Polygon with Translucent Obsidian Texture
       const slick = L.polygon(incident.geometry.polygon, {
         color: '#f43f5e',
         weight: 2,
@@ -596,18 +639,18 @@ export const MapView: React.FC<MapViewProps> = ({
       layerGroup.addLayer(centroidMarker);
     }
 
-    // 2b. Highlighted Advected Oil Spill Polygon (for selected Hindcast Step or scrubber offset)
+    // Highlighted Advected Oil Spill Polygon (for selected Hindcast Step or scrubber offset)
     const activeHindcastStep =
       selectedHindcastStep ||
       (currentHoursOffset < 0
-        ? incident.hindcastTrajectory.find((s) => Math.abs(s.hoursOffset - currentHoursOffset) < 0.25)
+        ? incident.hindcastTrajectory?.find((s) => Math.abs(s.hoursOffset - currentHoursOffset) < 0.25)
         : null);
 
     if (
       layersVisible.oilSlick &&
       activeHindcastStep &&
       activeHindcastStep.hoursOffset !== 0 &&
-      incident.geometry.polygon
+      incident.geometry?.polygon
     ) {
       const dLat = activeHindcastStep.position.lat - incident.geometry.centroid.lat;
       const dLon = activeHindcastStep.position.lon - incident.geometry.centroid.lon;
@@ -615,7 +658,6 @@ export const MapView: React.FC<MapViewProps> = ({
         ([lat, lon]) => [lat + dLat, lon + dLon] as [number, number]
       );
 
-      // Outer luminous amber glow
       const hindcastGlow = L.polygon(advectedPolygon, {
         color: '#f59e0b',
         weight: 8,
@@ -625,7 +667,6 @@ export const MapView: React.FC<MapViewProps> = ({
       });
       layerGroup.addLayer(hindcastGlow);
 
-      // Advected slick polygon
       const hindcastSlick = L.polygon(advectedPolygon, {
         color: '#f97316',
         weight: 2.5,
@@ -640,7 +681,6 @@ export const MapView: React.FC<MapViewProps> = ({
       );
       layerGroup.addLayer(hindcastSlick);
 
-      // Centroid beacon marker with radar pulse beacon
       const beaconIcon = L.divIcon({
         className: 'hindcast-active-beacon-icon',
         html: `
@@ -665,11 +705,10 @@ export const MapView: React.FC<MapViewProps> = ({
       layerGroup.addLayer(beaconMarker);
     }
 
-    // 3. Hindcast Trajectory & Origin Point
-    if (layersVisible.hindcast && incident.hindcastTrajectory.length > 0) {
+    // Hindcast Trajectory & Origin Point
+    if (layersVisible.hindcast && incident.hindcastTrajectory?.length > 0) {
       const latlngs = incident.hindcastTrajectory.map((t) => [t.position.lat, t.position.lon] as [number, number]);
 
-      // Hindcast Polyline
       const hindcastLine = L.polyline(latlngs, {
         color: '#f97316',
         weight: 2.5,
@@ -678,7 +717,6 @@ export const MapView: React.FC<MapViewProps> = ({
       });
       layerGroup.addLayer(hindcastLine);
 
-      // Uncertainty Error Circles along the hindcast path
       incident.hindcastTrajectory.forEach((step, idx) => {
         const isSelectedStep =
           selectedHindcastStep && Math.abs(selectedHindcastStep.hoursOffset - step.hoursOffset) < 0.1;
@@ -709,57 +747,58 @@ export const MapView: React.FC<MapViewProps> = ({
         }
       });
 
-      // Pinned Origin Marker
-      const originIcon = L.divIcon({
-        className: 'custom-origin-icon',
-        html: `
-          <div class="relative flex items-center justify-center">
-            <div class="w-8 h-8 rounded-full border border-orange-400 pulse-ring absolute"></div>
-            <div class="w-5 h-5 rounded-full bg-gradient-to-tr from-amber-600 to-orange-500 border-2 border-white shadow-[0_0_12px_rgba(249,115,22,0.9)] flex items-center justify-center text-white text-[10px] font-bold">
-              ★
+      if (incident.hindcastOrigin) {
+        const originIcon = L.divIcon({
+          className: 'custom-origin-icon',
+          html: `
+            <div class="relative flex items-center justify-center">
+              <div class="w-8 h-8 rounded-full border border-orange-400 pulse-ring absolute"></div>
+              <div class="w-5 h-5 rounded-full bg-gradient-to-tr from-amber-600 to-orange-500 border-2 border-white shadow-[0_0_12px_rgba(249,115,22,0.9)] flex items-center justify-center text-white text-[10px] font-bold">
+                ★
+              </div>
+            </div>
+          `,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16],
+        });
+
+        const originMarker = L.marker(
+          [incident.hindcastOrigin.position.lat, incident.hindcastOrigin.position.lon],
+          { icon: originIcon }
+        );
+
+        originMarker.on('click', () => {
+          const originStep = incident.hindcastTrajectory[incident.hindcastTrajectory.length - 1];
+          if (originStep) {
+            if (onSelectHindcastStep) onSelectHindcastStep(originStep);
+            if (onChangeHoursOffset) onChangeHoursOffset(originStep.hoursOffset);
+            if (mapInstanceRef.current) {
+              mapInstanceRef.current.flyTo([originStep.position.lat, originStep.position.lon], 12, {
+                duration: 1.2,
+                easeLinearity: 0.25,
+              });
+            }
+          }
+        });
+
+        originMarker.bindPopup(`
+          <div class="p-1 space-y-1 font-sans min-w-[200px]">
+            <div class="font-bold text-orange-400 text-xs border-b border-white/[0.08] pb-1 font-mono uppercase flex items-center gap-1">
+              <span>★</span> Estimated Spill Origin
+            </div>
+            <div class="text-xs text-slate-300 space-y-1 font-mono">
+              <div>Window: <strong class="text-white text-[11px]">${new Date(incident.hindcastOrigin.estimatedReleaseTime).toUTCString()}</strong></div>
+              <div>Time Offset: <strong class="text-amber-300">T - ${incident.hindcastOrigin.hoursAgo}h</strong></div>
+              <div>Confidence: <strong class="text-emerald-400">±${incident.hindcastOrigin.confidenceRadiusKm.toFixed(2)} km</strong></div>
             </div>
           </div>
-        `,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
-      });
-
-      const originMarker = L.marker(
-        [incident.hindcastOrigin.position.lat, incident.hindcastOrigin.position.lon],
-        { icon: originIcon }
-      );
-
-      originMarker.on('click', () => {
-        const originStep = incident.hindcastTrajectory[incident.hindcastTrajectory.length - 1];
-        if (originStep) {
-          if (onSelectHindcastStep) onSelectHindcastStep(originStep);
-          if (onChangeHoursOffset) onChangeHoursOffset(originStep.hoursOffset);
-          if (mapInstanceRef.current) {
-            mapInstanceRef.current.flyTo([originStep.position.lat, originStep.position.lon], 12, {
-              duration: 1.2,
-              easeLinearity: 0.25,
-            });
-          }
-        }
-      });
-
-      originMarker.bindPopup(`
-        <div class="p-1 space-y-1 font-sans min-w-[200px]">
-          <div class="font-bold text-orange-400 text-xs border-b border-white/[0.08] pb-1 font-mono uppercase flex items-center gap-1">
-            <span>★</span> Estimated Spill Origin
-          </div>
-          <div class="text-xs text-slate-300 space-y-1 font-mono">
-            <div>Window: <strong class="text-white text-[11px]">${new Date(incident.hindcastOrigin.estimatedReleaseTime).toUTCString()}</strong></div>
-            <div>Time Offset: <strong class="text-amber-300">T - ${incident.hindcastOrigin.hoursAgo}h</strong></div>
-            <div>Confidence: <strong class="text-emerald-400">±${incident.hindcastOrigin.confidenceRadiusKm.toFixed(2)} km</strong></div>
-          </div>
-        </div>
-      `);
-      layerGroup.addLayer(originMarker);
+        `);
+        layerGroup.addLayer(originMarker);
+      }
     }
 
-    // 4. Forecast Trajectory & Future Plume
-    if (layersVisible.forecast && incident.forecastTrajectory.length > 0) {
+    // Forecast Trajectory & Future Plume
+    if (layersVisible.forecast && incident.forecastTrajectory?.length > 0) {
       const forecastLatLngs = incident.forecastTrajectory.map(
         (t) => [t.position.lat, t.position.lon] as [number, number]
       );
@@ -772,7 +811,6 @@ export const MapView: React.FC<MapViewProps> = ({
       });
       layerGroup.addLayer(forecastLine);
 
-      // Key future milestone markers (+6h, +12h, +24h)
       [6, 12, 24].forEach((hours) => {
         const step = incident.forecastTrajectory.find((s) => Math.abs(s.hoursOffset - hours) < 0.6);
         if (step) {
@@ -792,7 +830,7 @@ export const MapView: React.FC<MapViewProps> = ({
       });
     }
 
-    // 5. Marine Protected Areas (MPAs)
+    // Marine Protected Areas (MPAs)
     if (layersVisible.mpas && incident.marineProtectedAreasNearby) {
       incident.marineProtectedAreasNearby.forEach((mpa) => {
         const mpaIcon = L.divIcon({
@@ -803,7 +841,7 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>`,
           iconAnchor: [35, 10],
         });
-        const lastForecast = incident.forecastTrajectory[incident.forecastTrajectory.length - 1];
+        const lastForecast = incident.forecastTrajectory?.[incident.forecastTrajectory.length - 1];
         if (lastForecast) {
           const marker = L.marker([lastForecast.position.lat + 0.15, lastForecast.position.lon + 0.15], {
             icon: mpaIcon,
@@ -817,8 +855,8 @@ export const MapView: React.FC<MapViewProps> = ({
       });
     }
 
-    // 6. AIS Vessel Tracks & Vessel Markers with Investigation Focus Mode
-    if (layersVisible.aisTracks) {
+    // Investigated Vessel Tracks (Polylines)
+    if (layersVisible.aisTracks && incident.vessels) {
       const hasFocusTarget = selectedVessel !== null;
 
       incident.vessels.forEach((vessel, idx) => {
@@ -826,16 +864,14 @@ export const MapView: React.FC<MapViewProps> = ({
         const isSelected = selectedVessel?.mmsi === vessel.mmsi;
         const isDimmed = hasFocusTarget && !isSelected;
         const pings = vessel.historyPings;
-        if (pings.length === 0) return;
+        if (!pings || pings.length === 0) return;
 
         const trackPoints = pings.map((p) => [p.lat, p.lon] as [number, number]);
-
-        // Track Polyline Styling with Focus Dimming
         const trackColor = isSelected
-          ? '#38bdf8' // Cyan highlight for selected
+          ? '#38bdf8'
           : isTopCulprit
-          ? '#ef4444' // Red for top culprit
-          : '#64748b'; // Slate for others
+          ? '#ef4444'
+          : '#64748b';
 
         const trackWeight = isSelected ? 3.5 : isTopCulprit ? 2.5 : 1.5;
         const trackOpacity = isDimmed ? 0.18 : isSelected ? 1.0 : isTopCulprit ? 0.85 : 0.45;
@@ -852,157 +888,200 @@ export const MapView: React.FC<MapViewProps> = ({
         });
 
         layerGroup.addLayer(polyline);
-
-        // Compute high-precision continuous interpolated position for current timeline scrubber offset
-        const targetTimeMs =
-          new Date(incident.timestamp).getTime() + currentHoursOffset * 3600 * 1000;
-
-        const interp = interpolateVesselPosition(pings, targetTimeMs);
-        const activeLat = interp.lat;
-        const activeLon = interp.lon;
-        const activeCog = interp.cog;
-        const activeSog = interp.sog;
-
-        // Realistic SagarNet 3D/Top-Down Ship Sprite & Tactical HUD Label
-        const vesselHtml = `
-          <div class="relative flex items-center justify-center cursor-pointer group ${
-            isDimmed ? 'opacity-30 hover:opacity-100' : 'opacity-100'
-          } transition-opacity duration-150 select-none" style="width: 44px; height: 44px;">
-            ${
-              isSelected
-                ? `<div class="absolute w-12 h-12 rounded-full border-2 border-cyan-400 animate-ping opacity-75"></div>`
-                : isTopCulprit
-                ? `<div class="absolute w-10 h-10 rounded-full border border-rose-500 bg-rose-500/20 animate-ping"></div>`
-                : ''
-            }
-
-            <!-- Realistic Ship Hull Sprite with Heading Rotation -->
-            <div class="relative flex items-center justify-center transition-transform group-hover:scale-125" style="width: 32px; height: 32px;">
-              <img
-                src="/ship.png"
-                alt="${vessel.name}"
-                class="w-full h-full object-contain filter drop-shadow-[0_2px_5px_rgba(0,0,0,0.85)] pointer-events-none"
-                style="transform: rotate(${activeCog - 135}deg); transform-origin: center center;"
-              />
-            </div>
-
-            <!-- SagarNet-Style Clear Vessel Name & Speed Tag -->
-            <div class="absolute left-8 whitespace-nowrap pointer-events-none flex items-center gap-1.5 font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-[#070C12]/90 backdrop-blur-sm border border-white/[0.12] shadow-md z-30">
-              <span class="${isTopCulprit ? 'text-rose-400 font-extrabold' : isSelected ? 'text-cyan-300 font-extrabold' : 'text-slate-200'}">
-                ${vessel.name.toUpperCase()}
-              </span>
-              <span class="text-slate-500 text-[9px]">|</span>
-              <span class="text-cyan-400 font-mono text-[10px]">
-                ${activeSog.toFixed(1)} kn
-              </span>
-            </div>
-
-            ${
-              isTopCulprit
-                ? `<div class="absolute -top-4.5 whitespace-nowrap bg-rose-950/95 text-rose-200 border border-rose-600 text-[8px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow-lg">
-                    #1 CULPRIT (${vessel.attributionScore}%)
-                   </div>`
-                : isSelected
-                ? `<div class="absolute -top-4.5 whitespace-nowrap bg-cyan-950/95 text-cyan-200 border border-cyan-500 text-[8px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow-lg">
-                    INSPECTING
-                   </div>`
-                : ''
-            }
-          </div>
-        `;
-
-        const vesselIcon = L.divIcon({
-          className: 'vessel-marker-sagarnet',
-          html: vesselHtml,
-          iconSize: [44, 44],
-          iconAnchor: [22, 22],
-        });
-
-        const marker = L.marker([activeLat, activeLon], { icon: vesselIcon });
-        marker.on('click', () => {
-          onSelectVessel(vessel);
-        });
-
-        marker.bindTooltip(`
-          <div class="font-mono text-xs space-y-0.5">
-            <div class="font-bold flex items-center justify-between gap-2 border-b border-white/[0.08] pb-0.5">
-              <span class="${isTopCulprit ? 'text-rose-400' : isSelected ? 'text-cyan-400' : 'text-slate-200'}">${vessel.name}</span>
-              <span class="text-[10px] text-slate-400">(${vessel.flag})</span>
-            </div>
-            <div class="text-[11px] text-slate-300">Type: ${vessel.vesselType}</div>
-            <div class="text-[11px] text-slate-300">Speed: <strong class="text-white">${activeSog.toFixed(1)} kts</strong> | COG: <strong class="text-white">${activeCog.toFixed(0)}°</strong></div>
-            <div class="text-[11px] flex justify-between pt-0.5"><span>Attribution:</span> <strong class="${vessel.attributionScore >= 75 ? 'text-rose-400' : 'text-amber-400'}">${vessel.attributionScore}/100</strong></div>
-          </div>
-        `);
-
-        vesselMarkersRef.current[vessel.mmsi] = marker;
-        layerGroup.addLayer(marker);
       });
     }
+  }, [
+    incident,
+    layersVisible.eez,
+    layersVisible.oilSlick,
+    layersVisible.hindcast,
+    layersVisible.forecast,
+    layersVisible.mpas,
+    layersVisible.aisTracks,
+    selectedVessel,
+    selectedHindcastStep,
+    currentHoursOffset,
+    onSelectVessel,
+    onSelectHindcastStep,
+    onChangeHoursOffset,
+  ]);
 
-    // 7. LIVE SATELLITE AIS REAL-TIME SHIPS
-    if (layersVisible.liveAis && liveVessels.length > 0) {
-      liveVessels.forEach((vessel) => {
-        // Draw trailing breadcrumbs
-        if (vessel.historyPings && vessel.historyPings.length > 1) {
-          const latLngs = vessel.historyPings.map((p) => [p.lat, p.lon] as [number, number]);
-          const trackLine = L.polyline(latLngs, {
-            color: '#10b981',
-            weight: 1.5,
-            opacity: 0.6,
-            dashArray: '2, 3',
-          });
-          layerGroup.addLayer(trackLine);
-        }
+  // 3. Dedicated Investigated Vessel Markers Layer (Scrubber interpolation & selection with crisp SVG markers)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
 
-        const liveHtml = `
-          <div class="relative flex items-center justify-center cursor-pointer group select-none" style="width: 36px; height: 36px;">
-            <div class="absolute w-8 h-8 rounded-full bg-emerald-500/20 animate-ping"></div>
-            <div class="relative flex items-center justify-center transition-transform group-hover:scale-125" style="width: 26px; height: 26px;">
-              <img
-                src="/ship.png"
-                alt="${vessel.name}"
-                class="w-full h-full object-contain filter drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] pointer-events-none hue-rotate-[140deg]"
-                style="transform: rotate(${(vessel.cog || 0) - 135}deg); transform-origin: center center;"
-              />
-            </div>
-            <div class="absolute left-7 whitespace-nowrap pointer-events-none flex items-center gap-1 font-mono text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-600/50 shadow z-30">
-              <span>${vessel.name.slice(0, 14)}</span>
-              <span class="text-emerald-400 font-normal">| ${vessel.sog.toFixed(1)}kn</span>
-            </div>
-          </div>
-        `;
-
-        const liveIcon = L.divIcon({
-          className: 'live-vessel-marker-sagarnet',
-          html: liveHtml,
-          iconSize: [36, 36],
-          iconAnchor: [18, 18],
-        });
-
-        const liveMarker = L.marker([vessel.lat, vessel.lon], { icon: liveIcon });
-        if (onSelectLiveVessel) {
-          liveMarker.on('click', () => {
-            onSelectLiveVessel(vessel);
-          });
-        }
-
-        liveMarker.bindTooltip(`
-          <div class="font-mono text-xs space-y-0.5">
-            <div class="font-bold text-emerald-400 border-b border-white/[0.08] pb-0.5 flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span>LIVE AIS: ${vessel.name}</span>
-            </div>
-            <div class="text-[10px] text-slate-400">MMSI: ${vessel.mmsi} | Flag: ${vessel.flag}</div>
-            <div class="text-[11px] text-slate-300">Speed: <strong class="text-white">${vessel.sog.toFixed(1)} kts</strong> | Heading: <strong class="text-white">${vessel.cog.toFixed(0)}°</strong></div>
-            <div class="text-[10px] text-slate-400">Dest: ${vessel.destination || 'N/A'}</div>
-          </div>
-        `);
-
-        layerGroup.addLayer(liveMarker);
-      });
+    if (!vesselsLayerGroupRef.current) {
+      vesselsLayerGroupRef.current = L.layerGroup().addTo(map);
     }
-  }, [incident, currentHoursOffset, layersVisible, selectedVessel, liveVessels, selectedHindcastStep]);
+    const layerGroup = vesselsLayerGroupRef.current;
+    layerGroup.clearLayers();
+    vesselMarkersRef.current = {};
+
+    if (!layersVisible.aisTracks || !incident.vessels) return;
+    const hasFocusTarget = selectedVessel !== null;
+
+    incident.vessels.forEach((vessel, idx) => {
+      const isTopCulprit = idx === 0;
+      const isSelected = selectedVessel?.mmsi === vessel.mmsi;
+      const isDimmed = hasFocusTarget && !isSelected;
+      const pings = vessel.historyPings;
+      if (!pings || pings.length === 0) return;
+
+      const targetTimeMs =
+        new Date(incident.timestamp).getTime() + currentHoursOffset * 3600 * 1000;
+
+      const interp = interpolateVesselPosition(pings, targetTimeMs);
+      const activeLat = interp.lat;
+      const activeLon = interp.lon;
+      const activeCog = interp.cog;
+      const activeSog = interp.sog;
+
+      const vesselColor = isTopCulprit ? '#f43f5e' : isSelected ? '#38bdf8' : '#64748b';
+      const strokeColor = isTopCulprit ? '#fecdd3' : isSelected ? '#e0f2fe' : '#e2e8f0';
+      const shipSvg = getTacticalShipSvg(vesselColor, strokeColor);
+
+      const vesselHtml = `
+        <div class="relative flex items-center justify-center cursor-pointer group ${
+          isDimmed ? 'opacity-30 hover:opacity-100' : 'opacity-100'
+        } transition-opacity duration-150 select-none" style="width: 44px; height: 44px;">
+          ${
+            isSelected
+              ? `<div class="absolute w-12 h-12 rounded-full border-2 border-cyan-400 animate-ping opacity-75"></div>`
+              : isTopCulprit
+              ? `<div class="absolute w-10 h-10 rounded-full border border-rose-500 bg-rose-500/20 animate-ping"></div>`
+              : ''
+          }
+
+          <!-- Realistic Crisp Naval Vessel Sprite with Heading Rotation -->
+          <div class="relative flex items-center justify-center transition-transform group-hover:scale-125 pointer-events-none" style="width: 32px; height: 32px; transform: rotate(${activeCog}deg); transform-origin: center center;">
+            ${shipSvg}
+          </div>
+
+          <!-- SagarNet-Style Clear Vessel Name & Speed Tag -->
+          <div class="absolute left-8 whitespace-nowrap pointer-events-none flex items-center gap-1.5 font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-[#070C12]/90 backdrop-blur-sm border border-white/[0.12] shadow-md z-30">
+            <span class="${isTopCulprit ? 'text-rose-400 font-extrabold' : isSelected ? 'text-cyan-300 font-extrabold' : 'text-slate-200'}">
+              ${vessel.name.toUpperCase()}
+            </span>
+            <span class="text-slate-500 text-[9px]">|</span>
+            <span class="text-cyan-400 font-mono text-[10px]">
+              ${activeSog.toFixed(1)} kn
+            </span>
+          </div>
+
+          ${
+            isTopCulprit
+              ? `<div class="absolute -top-4.5 whitespace-nowrap bg-rose-950/95 text-rose-200 border border-rose-600 text-[8px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow-lg">
+                  #1 CULPRIT (${vessel.attributionScore}%)
+                 </div>`
+              : isSelected
+              ? `<div class="absolute -top-4.5 whitespace-nowrap bg-cyan-950/95 text-cyan-200 border border-cyan-500 text-[8px] font-bold font-mono px-1.5 py-0.2 rounded-full shadow-lg">
+                  INSPECTING
+                 </div>`
+              : ''
+          }
+        </div>
+      `;
+
+      const vesselIcon = L.divIcon({
+        className: 'vessel-marker-sagarnet',
+        html: vesselHtml,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+      });
+
+      const marker = L.marker([activeLat, activeLon], { icon: vesselIcon });
+      marker.on('click', () => {
+        onSelectVessel(vessel);
+      });
+
+      marker.bindTooltip(`
+        <div class="font-mono text-xs space-y-0.5">
+          <div class="font-bold flex items-center justify-between gap-2 border-b border-white/[0.08] pb-0.5">
+            <span class="${isTopCulprit ? 'text-rose-400' : isSelected ? 'text-cyan-400' : 'text-slate-200'}">${vessel.name}</span>
+            <span class="text-[10px] text-slate-400">(${vessel.flag})</span>
+          </div>
+          <div class="text-[11px] text-slate-300">Type: ${vessel.vesselType}</div>
+          <div class="text-[11px] text-slate-300">Speed: <strong class="text-white">${activeSog.toFixed(1)} kts</strong> | COG: <strong class="text-white">${activeCog.toFixed(0)}°</strong></div>
+          <div class="text-[11px] flex justify-between pt-0.5"><span>Attribution:</span> <strong class="${vessel.attributionScore >= 75 ? 'text-rose-400' : 'text-amber-400'}">${vessel.attributionScore}/100</strong></div>
+        </div>
+      `);
+
+      vesselMarkersRef.current[vessel.mmsi] = marker;
+      layerGroup.addLayer(marker);
+    });
+  }, [incident.vessels, incident.timestamp, currentHoursOffset, selectedVessel, layersVisible.aisTracks, onSelectVessel]);
+
+  // 4. Dedicated Real-time Live Satellite AIS Layer (Completely isolated from SAR & static layers)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (!liveAisLayerGroupRef.current) {
+      liveAisLayerGroupRef.current = L.layerGroup().addTo(map);
+    }
+    const layerGroup = liveAisLayerGroupRef.current;
+    layerGroup.clearLayers();
+
+    if (!layersVisible.liveAis || !liveVessels || liveVessels.length === 0) return;
+
+    const liveShipSvg = getTacticalShipSvg('#10b981', '#a7f3d0');
+
+    liveVessels.forEach((vessel) => {
+      // Draw trailing breadcrumbs
+      if (vessel.historyPings && vessel.historyPings.length > 1) {
+        const latLngs = vessel.historyPings.map((p) => [p.lat, p.lon] as [number, number]);
+        const trackLine = L.polyline(latLngs, {
+          color: '#10b981',
+          weight: 1.5,
+          opacity: 0.6,
+          dashArray: '2, 3',
+        });
+        layerGroup.addLayer(trackLine);
+      }
+
+      const liveHtml = `
+        <div class="relative flex items-center justify-center cursor-pointer group select-none" style="width: 36px; height: 36px;">
+          <div class="absolute w-8 h-8 rounded-full bg-emerald-500/20 animate-ping"></div>
+          <div class="relative flex items-center justify-center transition-transform group-hover:scale-125 pointer-events-none" style="width: 26px; height: 26px; transform: rotate(${vessel.cog || 0}deg); transform-origin: center center;">
+            ${liveShipSvg}
+          </div>
+          <div class="absolute left-7 whitespace-nowrap pointer-events-none flex items-center gap-1 font-mono text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-600/50 shadow z-30">
+            <span>${vessel.name.slice(0, 14)}</span>
+            <span class="text-emerald-400 font-normal">| ${vessel.sog.toFixed(1)}kn</span>
+          </div>
+        </div>
+      `;
+
+      const liveIcon = L.divIcon({
+        className: 'live-vessel-marker-sagarnet',
+        html: liveHtml,
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+      });
+
+      const liveMarker = L.marker([vessel.lat, vessel.lon], { icon: liveIcon });
+      if (onSelectLiveVessel) {
+        liveMarker.on('click', () => {
+          onSelectLiveVessel(vessel);
+        });
+      }
+
+      liveMarker.bindTooltip(`
+        <div class="font-mono text-xs space-y-0.5">
+          <div class="font-bold text-emerald-400 border-b border-white/[0.08] pb-0.5 flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>LIVE AIS: ${vessel.name}</span>
+          </div>
+          <div class="text-[10px] text-slate-400">MMSI: ${vessel.mmsi} | Flag: ${vessel.flag}</div>
+          <div class="text-[11px] text-slate-300">Speed: <strong class="text-white">${vessel.sog.toFixed(1)} kts</strong> | Heading: <strong class="text-white">${vessel.cog.toFixed(0)}°</strong></div>
+          <div class="text-[10px] text-slate-400">Dest: ${vessel.destination || 'N/A'}</div>
+        </div>
+      `);
+
+      layerGroup.addLayer(liveMarker);
+    });
+  }, [liveVessels, layersVisible.liveAis, onSelectLiveVessel]);
 
   const fitBoundsToAll = () => {
     if (!mapInstanceRef.current || !incident.geometry.polygon) return;

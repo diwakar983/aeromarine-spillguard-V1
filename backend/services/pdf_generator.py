@@ -145,9 +145,10 @@ def _generate_sar_evidence_figure(
 
     fig.tight_layout()
     buf = BytesIO()
-    fig.savefig(buf, format='png', dpi=200, bbox_inches='tight', facecolor=fig.get_facecolor(), edgecolor='none')
+    fig.savefig(buf, format='png', dpi=120, bbox_inches='tight', facecolor=fig.get_facecolor(), edgecolor='none')
     buf.seek(0)
     plt.close(fig)
+    fig.clf()
     return buf
 
 
@@ -200,9 +201,10 @@ def _generate_bragg_damping_transect_figure(geometry: Dict[str, Any]) -> BytesIO
 
     fig.tight_layout()
     buf = BytesIO()
-    fig.savefig(buf, format='png', dpi=200, bbox_inches='tight', facecolor=fig.get_facecolor(), edgecolor='none')
+    fig.savefig(buf, format='png', dpi=120, bbox_inches='tight', facecolor=fig.get_facecolor(), edgecolor='none')
     buf.seek(0)
     plt.close(fig)
+    fig.clf()
     return buf
 
 
@@ -285,9 +287,10 @@ def _generate_hindcast_ais_interception_figure(
 
     fig.tight_layout()
     buf = BytesIO()
-    fig.savefig(buf, format='png', dpi=200, bbox_inches='tight', facecolor=fig.get_facecolor(), edgecolor='none')
+    fig.savefig(buf, format='png', dpi=120, bbox_inches='tight', facecolor=fig.get_facecolor(), edgecolor='none')
     buf.seek(0)
     plt.close(fig)
+    fig.clf()
     return buf
 
 
@@ -339,9 +342,10 @@ def _generate_attribution_scoring_figure(suspect: Dict[str, Any], geometry: Dict
 
     fig.tight_layout()
     buf = BytesIO()
-    fig.savefig(buf, format='png', dpi=200, bbox_inches='tight', facecolor=fig.get_facecolor(), edgecolor='none')
+    fig.savefig(buf, format='png', dpi=120, bbox_inches='tight', facecolor=fig.get_facecolor(), edgecolor='none')
     buf.seek(0)
     plt.close(fig)
+    fig.clf()
     return buf
 
 
@@ -780,5 +784,8 @@ def generate_dossier_pdf(dossier_data: Dict[str, Any]) -> BytesIO:
 
     # Build the PDF document
     doc.build(story, canvasmaker=NumberedCanvas)
+    plt.close('all')
+    import gc
+    gc.collect()
     buffer.seek(0)
     return buffer

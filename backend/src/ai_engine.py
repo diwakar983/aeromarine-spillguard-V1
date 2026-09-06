@@ -23,7 +23,17 @@ class AIEngine:
         self.device = DEVICE
         self.model_path = Path(model_path)
         self.model = None
+        self._model_loaded = False
+
+    def _ensure_model_loaded(self):
+        """
+        Lazy-loads the PyTorch U-Net neural weights into memory on first request.
+        Keeps initial server boot RAM under 75 MB on free cloud tiers (Render).
+        """
+        if self._model_loaded and self.model is not None:
+            return
         self._load_model()
+        self._model_loaded = True
 
     def _load_model(self):
         try:
@@ -79,6 +89,7 @@ class AIEngine:
         h, w = orig_img.shape
 
         # 2. U-Net Neural Inference
+        self._ensure_model_loaded()
         pred_mask = None
         if self.model is not None:
             try:

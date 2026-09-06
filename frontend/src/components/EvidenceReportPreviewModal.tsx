@@ -155,7 +155,7 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
         suspicionScore,
       };
 
-      const response = await fetch('/api/reports/export', {
+      let response = await fetch('/api/reports/export', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -164,8 +164,25 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
         body: JSON.stringify(payload),
       });
 
+      // If backend is cold-starting on free tier (502 / 504), wait 4 seconds and auto-retry once
+      if (response.status === 502 || response.status === 504) {
+        setToastMessage({
+          type: 'error',
+          text: 'Backend service is warming up on free tier. Retrying export in 3 seconds...',
+        });
+        await new Promise((r) => setTimeout(r, 3500));
+        response = await fetch('/api/reports/export', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...authService.getAuthHeaders(),
+          },
+          body: JSON.stringify(payload),
+        });
+      }
+
       if (!response.ok) {
-        throw new Error(`Export failed with HTTP status ${response.status}`);
+        throw new Error(`Export returned status ${response.status}. Please ensure backend is active or use the Print button.`);
       }
 
       // Extract filename from Content-Disposition header if available
