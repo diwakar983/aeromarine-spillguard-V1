@@ -26,6 +26,7 @@ import {
 import { IncidentCaseStudy, ForensicReport } from '../types';
 import { authService, DEMO_ROLES_INFO } from '../services/authService';
 import { timeService, TimeZoneMode } from '../services/timeService';
+import { getApiUrl } from '../services/apiConfig';
 
 interface ForensicDossierModalProps {
   isOpen: boolean;
@@ -59,7 +60,7 @@ export const ForensicDossierModal: React.FC<ForensicDossierModalProps> = ({
     setIsLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/forensics/analyze', {
+      const response = await fetch(getApiUrl('/api/forensics/analyze'), {
         method: 'POST',
         headers: authService.getAuthHeaders(),
         body: JSON.stringify({

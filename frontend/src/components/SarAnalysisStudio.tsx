@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { IncidentCaseStudy } from '../types';
 import { authService } from '../services/authService';
+import { getApiUrl } from '../services/apiConfig';
 
 interface SarAnalysisStudioProps {
   incident: IncidentCaseStudy;
@@ -182,13 +183,13 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
           formData.append('file', selectedFile);
           formData.append('sensorType', satellite.sensorType);
           formData.append('area_sq_km', String(geometry.areaKm2));
-          response = await fetch('/api/sar/inspect', {
+          response = await fetch(getApiUrl('/api/sar/inspect'), {
             method: 'POST',
             headers: authService.getAuthHeadersForUpload(),
             body: formData,
           });
         } else {
-          response = await fetch('/api/sar/inspect', {
+          response = await fetch(getApiUrl('/api/sar/inspect'), {
             method: 'POST',
             headers: authService.getAuthHeaders(),
             body: JSON.stringify({

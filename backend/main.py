@@ -50,14 +50,38 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS for local dev / Vite proxy
+# Allowed Origins for local development, Vercel deployments, and production
+ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "https://aeromarine-spillguard-v1.vercel.app",
+]
+
+# Enable CORS for Vercel, local dev, and Render API consumers
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "Content-Length"],
 )
+
+@app.get("/", tags=["Root"])
+async def root_status():
+    """Root status probe returning API operational status."""
+    return {
+        "status": "online",
+        "service": "AeroMarine SpillGuard API",
+        "version": "3.0.0",
+        "docs_url": "/docs",
+        "health_url": "/api/health",
+    }
 
 # Include all API Routers
 app.include_router(health.router)

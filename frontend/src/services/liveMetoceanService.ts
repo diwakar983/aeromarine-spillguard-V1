@@ -5,10 +5,11 @@
 
 import { LiveMetoceanData, MetoceanConditions } from '../types';
 import { authService } from './authService';
+import { getApiUrl } from './apiConfig';
 
 export async function fetchLiveMetocean(lat: number, lon: number): Promise<LiveMetoceanData | null> {
   try {
-    const res = await fetch(`/api/metocean/live?lat=${lat}&lon=${lon}`, {
+    const res = await fetch(getApiUrl(`/api/metocean/live?lat=${lat}&lon=${lon}`), {
       headers: authService.getAuthHeaders(),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

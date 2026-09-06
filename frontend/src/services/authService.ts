@@ -4,6 +4,7 @@
  */
 
 import { RoleType, AuthOfficer, AuthSession } from '../types';
+import { getApiUrl } from './apiConfig';
 
 const TOKEN_STORAGE_KEY = 'spillguard_jwt_token';
 const USER_STORAGE_KEY = 'spillguard_auth_user';
@@ -202,7 +203,7 @@ class AuthService {
 
   public async switchRole(role: RoleType): Promise<AuthSession> {
     try {
-      const response = await fetch('/api/auth/switch-role', {
+      const response = await fetch(getApiUrl('/api/auth/switch-role'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role }),
@@ -252,7 +253,7 @@ class AuthService {
   }
 
   public async login(email: string, password?: string): Promise<AuthSession> {
-    const response = await fetch('/api/auth/login', {
+    const response = await fetch(getApiUrl('/api/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),

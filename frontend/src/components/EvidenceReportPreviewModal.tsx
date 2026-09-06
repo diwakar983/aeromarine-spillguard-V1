@@ -33,6 +33,7 @@ import {
 import { IncidentCaseStudy, AisVessel } from '../types';
 import { authService } from '../services/authService';
 import { timeService, TimeZoneMode } from '../services/timeService';
+import { getApiUrl } from '../services/apiConfig';
 
 interface EvidenceReportPreviewModalProps {
   isOpen: boolean;
@@ -155,7 +156,8 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
         suspicionScore,
       };
 
-      let response = await fetch('/api/reports/export', {
+      const exportUrl = getApiUrl('/api/reports/export');
+      let response = await fetch(exportUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -171,7 +173,7 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
           text: 'Backend service is warming up on free tier. Retrying export in 3 seconds...',
         });
         await new Promise((r) => setTimeout(r, 3500));
-        response = await fetch('/api/reports/export', {
+        response = await fetch(exportUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -182,6 +184,11 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
       }
 
       if (!response.ok) {
+        if (response.status === 404) {
+          throw new Error('Export returned status 404. Backend endpoint not reachable on Vercel. Please ensure Render backend is configured in vercel.json or VITE_API_BASE_URL, or use the Print button.');
+        } else if (response.status === 502 || response.status === 503) {
+          throw new Error('Backend is sleeping (Render free tier spin-down). Please allow 30-50 seconds for cold start or use the Print button.');
+        }
         throw new Error(`Export returned status ${response.status}. Please ensure backend is active or use the Print button.`);
       }
 
@@ -218,6 +225,10 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
     } finally {
       setIsExporting(false);
     }
+  };
+
+  const handlePrint = () => {
+    window.print();
   };
 
   const handleDownloadFullDossierJson = () => {
@@ -909,6 +920,17 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
                 <span>JSON</span>
               </button>
 
+              {/* Browser Print / Direct Save PDF Fallback */}
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="px-3.5 py-2 rounded-full bg-[#1B2530] hover:bg-white/[0.08] text-cyan-300 hover:text-white border border-cyan-500/30 font-mono text-xs font-medium transition-all duration-200 hover:scale-105 active:scale-95 flex items-center gap-1.5"
+                title="Print or Save as PDF immediately using browser printing without waiting for backend"
+              >
+                <Printer className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Print Report</span>
+              </button>
+
               {/* Cancel Button */}
               <button
                 id="btn-evidence-preview-cancel"
@@ -934,7 +956,7 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
                 {isExporting ? (
                   <Loader2 className="w-4 h-4 text-slate-950 animate-spin" />
                 ) : (
-                  <Printer className="w-4 h-4 text-slate-950" />
+                  <FileText className="w-4 h-4 text-slate-950" />
                 )}
                 <span>{isExporting ? 'Generating PDF...' : 'Export PDF'}</span>
               </button>

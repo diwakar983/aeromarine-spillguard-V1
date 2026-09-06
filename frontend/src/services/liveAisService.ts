@@ -5,6 +5,7 @@
 
 import { LiveAisVessel, LiveAisNmeaPacket, LiveAisFeedState } from '../types';
 import { authService } from './authService';
+import { getApiUrl } from './apiConfig';
 
 export const AIS_REGIONS = [
   { id: 'all', name: 'Global / All Active Maritime Corridors', center: [15.0, 80.0] as [number, number], zoom: 5 },
@@ -27,7 +28,7 @@ export async function fetchLiveAisFeed(params?: {
     if (params?.radiusKm !== undefined) query.set('radius', params.radiusKm.toString());
     if (params?.region) query.set('region', params.region);
 
-    const res = await fetch(`/api/ais/live?${query.toString()}`, {
+    const res = await fetch(getApiUrl(`/api/ais/live?${query.toString()}`), {
       headers: authService.getAuthHeaders(),
     });
     if (!res.ok) {
@@ -59,7 +60,7 @@ export async function correlateLiveAisWithSpill(params: {
   orientationDeg?: number;
 }): Promise<LiveAisVessel[]> {
   try {
-    const res = await fetch('/api/ais/live/correlate', {
+    const res = await fetch(getApiUrl('/api/ais/live/correlate'), {
       method: 'POST',
       headers: authService.getAuthHeaders(),
       body: JSON.stringify(params),
