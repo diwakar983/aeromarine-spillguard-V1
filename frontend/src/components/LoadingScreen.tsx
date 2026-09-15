@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Satellite, Radio, Shield, Activity, Waves, Sparkles } from 'lucide-react';
-import logoImg from '../assets/spillguard_logo.jpg';
+import spillguardLogo from "../assets/spillguard_logo.jpeg";
 
 interface LoadingScreenProps {
   onFinish?: () => void;
