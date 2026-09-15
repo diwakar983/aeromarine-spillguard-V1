@@ -249,7 +249,7 @@ export const ForensicDossierModal: React.FC<ForensicDossierModalProps> = ({
                 Compiling Satellite SAR Telemetry, Metocean Drift Integrals & AIS Trajectory Correlations...
               </div>
               <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Synthesizing multi-spectral backscatter and MARPOL violation culpability with Gemini AI engine.
+                Synthesizing multi-spectral backscatter and MARPOL violation culpability with Custom AI engine.
               </p>
             </div>
           ) : error ? (
