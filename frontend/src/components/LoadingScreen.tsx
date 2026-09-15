@@ -78,7 +78,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
             <div className="absolute inset-0 bg-gradient-to-b from-transparent via-cyan-400/25 to-transparent -translate-y-full animate-[scanline_2s_ease-in-out_infinite] pointer-events-none" />
 
             <img
-              src={logoImg}
+              src={spillguardLogo}
               alt="AeroMarine SpillGuard Emblem"
               className="w-64 md:w-72 h-auto object-contain rounded-lg drop-shadow-md transition-transform duration-700 hover:scale-105"
             />
