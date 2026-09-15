@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
@@ -33,7 +33,6 @@ import {
 import { IncidentCaseStudy, AisVessel } from '../types';
 import { authService } from '../services/authService';
 import { timeService, TimeZoneMode } from '../services/timeService';
-import { getApiUrl } from '../services/apiConfig';
 
 interface EvidenceReportPreviewModalProps {
   isOpen: boolean;
@@ -57,6 +56,16 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [showRenderTip, setShowRenderTip] = useState<boolean>(false);
+  const renderTipTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleExportHover = () => {
+    setShowRenderTip(true);
+    if (renderTipTimerRef.current) clearTimeout(renderTipTimerRef.current);
+    renderTipTimerRef.current = setTimeout(() => {
+      setShowRenderTip(false);
+    }, 5000);
+  };
 
   const officer = authService.getOfficer();
   const suspectVessel = selectedVesselOverride || incident.vessels[0];
@@ -80,6 +89,12 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
       return () => clearTimeout(timer);
     }
   }, [toastMessage]);
+
+  useEffect(() => {
+    return () => {
+      if (renderTipTimerRef.current) clearTimeout(renderTipTimerRef.current);
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -156,8 +171,7 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
         suspicionScore,
       };
 
-      const exportUrl = getApiUrl('/api/reports/export');
-      let response = await fetch(exportUrl, {
+      let response = await fetch('/api/reports/export', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -166,37 +180,24 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
         body: JSON.stringify(payload),
       });
 
-      // Progressive auto-retry loop: Render free-tier cold-starts take 45-60s
-      let retryCount = 0;
-      const maxRetries = 6;
-      while ((response.status === 502 || response.status === 503 || response.status === 504) && retryCount < maxRetries) {
-        retryCount++;
-        const waitSec = 7;
+      // If backend is cold-starting on free tier (502 / 504), wait 4 seconds and auto-retry once
+      if (response.status === 502 || response.status === 504) {
         setToastMessage({
           type: 'error',
-          text: `Backend is waking up (Render free tier spin-up). Attempt ${retryCount}/${maxRetries}. Retrying in ${waitSec}s... or click "Print Report" anytime.`,
+          text: 'Backend service is warming up on free tier. Retrying export in 3 seconds...',
         });
-        await new Promise((r) => setTimeout(r, waitSec * 1000));
-        try {
-          response = await fetch(exportUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...authService.getAuthHeaders(),
-            },
-            body: JSON.stringify(payload),
-          });
-        } catch {
-          // Network error while waking up, loop continues
-        }
+        await new Promise((r) => setTimeout(r, 3500));
+        response = await fetch('/api/reports/export', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...authService.getAuthHeaders(),
+          },
+          body: JSON.stringify(payload),
+        });
       }
 
       if (!response.ok) {
-        if (response.status === 404) {
-          throw new Error('Export returned status 404. Backend endpoint not reachable. Please ensure Render backend is configured or use the Print button.');
-        } else if (response.status === 502 || response.status === 503 || response.status === 504) {
-          throw new Error('Render backend is taking longer than 45s to boot up. Please click "Print Report" to save as PDF immediately, or try Export PDF again.');
-        }
         throw new Error(`Export returned status ${response.status}. Please ensure backend is active or use the Print button.`);
       }
 
@@ -233,10 +234,6 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
     } finally {
       setIsExporting(false);
     }
-  };
-
-  const handlePrint = () => {
-    window.print();
   };
 
   const handleDownloadFullDossierJson = () => {
@@ -928,17 +925,6 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
                 <span>JSON</span>
               </button>
 
-              {/* Browser Print / Direct Save PDF Fallback */}
-              <button
-                type="button"
-                onClick={handlePrint}
-                className="px-3.5 py-2 rounded-full bg-[#1B2530] hover:bg-white/[0.08] text-cyan-300 hover:text-white border border-cyan-500/30 font-mono text-xs font-medium transition-all duration-200 hover:scale-105 active:scale-95 flex items-center gap-1.5"
-                title="Print or Save as PDF immediately using browser printing without waiting for backend"
-              >
-                <Printer className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Print Report</span>
-              </button>
-
               {/* Cancel Button */}
               <button
                 id="btn-evidence-preview-cancel"
@@ -949,25 +935,57 @@ export const EvidenceReportPreviewModal: React.FC<EvidenceReportPreviewModalProp
                 Cancel
               </button>
 
-              {/* Export PDF Button (Primary Action) */}
-              <button
-                id="btn-evidence-preview-export-pdf"
-                type="button"
-                onClick={handleExportPdf}
-                disabled={isExporting}
-                className={`flex items-center gap-2 px-5 py-2 rounded-full font-mono font-bold text-xs uppercase tracking-wider border border-cyan-300/40 focus:outline-none focus:ring-2 focus:ring-cyan-400 transition-all duration-200 hover:scale-105 active:scale-95 ${
-                  isExporting
-                    ? 'bg-cyan-500/70 text-slate-900 cursor-wait'
-                    : 'bg-gradient-to-r from-cyan-500 via-cyan-400 to-sky-400 hover:from-cyan-400 hover:via-cyan-300 hover:to-sky-300 text-slate-950 shadow-[0_0_15px_rgba(6,182,212,0.4)] hover:shadow-[0_0_20px_rgba(6,182,212,0.6)]'
-                }`}
-              >
-                {isExporting ? (
-                  <Loader2 className="w-4 h-4 text-slate-950 animate-spin" />
-                ) : (
-                  <FileText className="w-4 h-4 text-slate-950" />
-                )}
-                <span>{isExporting ? 'Generating PDF...' : 'Export PDF'}</span>
-              </button>
+              {/* Export PDF Button (Primary Action) with Cloud Render Notice */}
+              <div className="relative">
+                <AnimatePresence>
+                  {showRenderTip && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.95 }}
+                      transition={{ duration: 0.2 }}
+                      className="absolute bottom-full right-0 mb-3 w-80 p-3 bg-[#121A23]/95 backdrop-blur-md border border-amber-500/50 rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.85)] z-50 text-left font-mono pointer-events-none"
+                    >
+                      <div className="flex items-start gap-2">
+                        <div className="w-5 h-5 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0 mt-0.5">
+                          <span className="text-[10px] text-amber-300">⚡</span>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-amber-300 uppercase tracking-wide flex items-center justify-between">
+                            <span>Cloud Render Notice</span>
+                            <span className="text-[9px] text-amber-400/80 font-normal">Auto-hide 5s</span>
+                          </div>
+                          <p className="text-[10.5px] text-slate-300 mt-1 leading-snug">
+                            If the PDF is not generated on the first click, please try 2–3 times. Free Render compute has memory and cold-start limits during compilation. This is a cloud deployment limitation, not a system bug.
+                          </p>
+                        </div>
+                      </div>
+                      {/* Pointer Arrow */}
+                      <div className="absolute -bottom-1.5 right-8 w-3 h-3 bg-[#121A23] border-r border-b border-amber-500/50 rotate-45" />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <button
+                  id="btn-evidence-preview-export-pdf"
+                  type="button"
+                  onMouseEnter={handleExportHover}
+                  onClick={handleExportPdf}
+                  disabled={isExporting}
+                  className={`flex items-center gap-2 px-5 py-2 rounded-full font-mono font-bold text-xs uppercase tracking-wider border border-cyan-300/40 focus:outline-none focus:ring-2 focus:ring-cyan-400 transition-all duration-200 hover:scale-105 active:scale-95 ${
+                    isExporting
+                      ? 'bg-cyan-500/70 text-slate-900 cursor-wait'
+                      : 'bg-gradient-to-r from-cyan-500 via-cyan-400 to-sky-400 hover:from-cyan-400 hover:via-cyan-300 hover:to-sky-300 text-slate-950 shadow-[0_0_15px_rgba(6,182,212,0.4)] hover:shadow-[0_0_20px_rgba(6,182,212,0.6)]'
+                  }`}
+                >
+                  {isExporting ? (
+                    <Loader2 className="w-4 h-4 text-slate-950 animate-spin" />
+                  ) : (
+                    <Printer className="w-4 h-4 text-slate-950" />
+                  )}
+                  <span>{isExporting ? 'Generating PDF...' : 'Export PDF'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </motion.div>
