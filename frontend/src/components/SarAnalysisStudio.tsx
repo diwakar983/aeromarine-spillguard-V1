@@ -19,17 +19,144 @@ import {
   Upload,
   Image as ImageIcon,
   X,
+  Navigation,
+  MapPin,
+  Crosshair,
 } from 'lucide-react';
-import { IncidentCaseStudy } from '../types';
+import { IncidentCaseStudy, MetoceanConditions, GeoPoint } from '../types';
 import { authService } from '../services/authService';
-import { getApiUrl } from '../services/apiConfig';
+import { computeHindcastTrajectory, computeForecastTrajectory } from '../services/driftModel';
+import { evaluateVesselAttributions } from '../services/aisCorrelation';
 
 interface SarAnalysisStudioProps {
   incident: IncidentCaseStudy;
   onUpdateIncident?: (incident: IncidentCaseStudy) => void;
+  onNavigateToMap?: () => void;
 }
 
-export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, onUpdateIncident }) => {
+export const HOTSPOT_PRESETS = [
+  {
+    name: 'Arabian Sea / Mumbai High Offshore',
+    lat: 19.7468,
+    lon: 72.5042,
+    region: 'Offshore Mumbai High Corridor',
+    zoneType: 'EEZ Exclusive Economic Zone',
+  },
+  {
+    name: 'Gulf of Mannar / Palk Bay',
+    lat: 8.9214,
+    lon: 78.8512,
+    region: 'Gulf of Mannar Biosphere Reserve',
+    zoneType: 'Marine Protected Area / Territorial Waters',
+  },
+  {
+    name: 'Bay of Bengal / Visakhapatnam Port',
+    lat: 17.6868,
+    lon: 83.2185,
+    region: 'Northern Bay of Bengal',
+    zoneType: 'Major Port Approaches',
+  },
+  {
+    name: 'Strait of Malacca / Andaman Gateway',
+    lat: 5.8500,
+    lon: 95.3000,
+    region: 'Great Nicobar / Malacca Gateway',
+    zoneType: 'International Shipping Strait',
+  },
+  {
+    name: 'Red Sea / Bab-el-Mandeb Strait',
+    lat: 13.2000,
+    lon: 43.1500,
+    region: 'Southern Red Sea Transit Zone',
+    zoneType: 'High Risk Maritime Corridor',
+  },
+];
+
+export function extractContourFromMask(
+  isSpillArray: boolean[],
+  w: number,
+  h: number,
+  centerLat: number,
+  centerLon: number,
+  lengthKm: number,
+  widthKm: number
+): [number, number][] {
+  let sumX = 0;
+  let sumY = 0;
+  let count = 0;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (isSpillArray[y * w + x]) {
+        sumX += x;
+        sumY += y;
+        count++;
+      }
+    }
+  }
+
+  const cx = count > 10 ? sumX / count : w / 2;
+  const cy = count > 10 ? sumY / count : h / 2;
+
+  const numRays = 36;
+  const rayDistances: number[] = [];
+  const maxRadius = Math.sqrt(w * w + h * h) / 2;
+
+  for (let i = 0; i < numRays; i++) {
+    const angle = (i * 2 * Math.PI) / numRays;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    let farthestDist = 0;
+
+    for (let r = 1; r < maxRadius; r += 2) {
+      const px = Math.round(cx + r * cosA);
+      const py = Math.round(cy + r * sinA);
+      if (px >= 0 && px < w && py >= 0 && py < h) {
+        if (isSpillArray[py * w + px]) {
+          farthestDist = r;
+        }
+      }
+    }
+    rayDistances.push(farthestDist);
+  }
+
+  const smoothedDistances: number[] = [];
+  for (let i = 0; i < numRays; i++) {
+    const prev = rayDistances[(i - 1 + numRays) % numRays];
+    const curr = rayDistances[i];
+    const next = rayDistances[(i + 1) % numRays];
+    const d = curr > 0 ? prev * 0.25 + curr * 0.5 + next * 0.25 : Math.max(10, (prev + next) / 2 || 15);
+    smoothedDistances.push(d);
+  }
+
+  const latKmPerDeg = 111.0;
+  const lonKmPerDeg = 111.0 * Math.cos((centerLat * Math.PI) / 180);
+  const scaleLat = (Math.max(1.5, lengthKm) / 2) / (h / 2);
+  const scaleLon = (Math.max(1.0, widthKm) / 2) / (w / 2);
+
+  const polygon: [number, number][] = [];
+  for (let i = 0; i < numRays; i++) {
+    const angle = (i * 2 * Math.PI) / numRays;
+    const r = smoothedDistances[i];
+    const px = r * Math.cos(angle);
+    const py = r * Math.sin(angle);
+
+    const kmX = px * scaleLon;
+    const kmY = -py * scaleLat; // Inverted Y for North
+
+    const ptLat = Number((centerLat + kmY / latKmPerDeg).toFixed(6));
+    const ptLon = Number((centerLon + kmX / lonKmPerDeg).toFixed(6));
+    polygon.push([ptLat, ptLon]);
+  }
+
+  return polygon;
+}
+
+export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({
+  incident,
+  onUpdateIncident,
+  onNavigateToMap,
+}) => {
   const [activeBandView, setActiveBandView] = useState<'raw-sar' | 'speckle-filtered' | 'ai-mask' | 'optical-eo'>('ai-mask');
   const [filterType, setFilterType] = useState<'enhanced-lee' | 'frost' | 'gamma-map'>('enhanced-lee');
   const [isInspectingWithAi, setIsInspectingWithAi] = useState(false);
@@ -38,22 +165,111 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
+  const [selectedHotspotIndex, setSelectedHotspotIndex] = useState<number>(() => {
+    const matchedIdx = HOTSPOT_PRESETS.findIndex(
+      (p) => Math.abs(p.lat - (incident.location?.lat || 0)) < 0.2 && Math.abs(p.lon - (incident.location?.lon || 0)) < 0.2
+    );
+    return matchedIdx >= 0 ? matchedIdx : 0;
+  });
+
+  const [targetLocation, setTargetLocation] = useState<{
+    name: string;
+    lat: number;
+    lon: number;
+    region: string;
+    zoneType: string;
+  }>(() => ({
+    name: incident.name || HOTSPOT_PRESETS[0].name,
+    lat: incident.location?.lat || HOTSPOT_PRESETS[0].lat,
+    lon: incident.location?.lon || HOTSPOT_PRESETS[0].lon,
+    region: incident.region || HOTSPOT_PRESETS[0].region,
+    zoneType: incident.zoneType || HOTSPOT_PRESETS[0].zoneType,
+  }));
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { satellite, geometry } = incident;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedFile(file);
-      const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
-      setAiInspectionResult(null);
-      setActiveBandView('raw-sar');
-    }
+  const buildUpdatedIncident = (
+    data: any,
+    imgUrl: string,
+    fileName?: string,
+    loc?: { name: string; lat: number; lon: number; region: string; zoneType: string }
+  ): IncidentCaseStudy => {
+    const lat = loc?.lat ?? targetLocation.lat;
+    const lon = loc?.lon ?? targetLocation.lon;
+    const name = loc?.name ?? targetLocation.name;
+    const region = loc?.region ?? targetLocation.region;
+    const zoneType = loc?.zoneType ?? targetLocation.zoneType;
+
+    const swathPoly: [number, number][] = [
+      [lat + 0.35, lon - 0.45],
+      [lat + 0.35, lon + 0.45],
+      [lat - 0.35, lon + 0.45],
+      [lat - 0.35, lon - 0.45],
+    ];
+
+    const currentMetocean = incident.metocean;
+    const spillCentroid: GeoPoint = { lat, lon };
+    const timestamp = incident.timestamp || new Date().toISOString();
+    const hindcast = computeHindcastTrajectory(spillCentroid, timestamp, currentMetocean, 8, 30);
+    const forecast = computeForecastTrajectory(spillCentroid, timestamp, currentMetocean, 24, 60);
+
+    const originStep = hindcast[hindcast.length - 1];
+    const hindcastOrigin = {
+      position: originStep.position,
+      estimatedReleaseTime: originStep.timestamp,
+      hoursAgo: Math.abs(originStep.hoursOffset),
+      confidenceRadiusKm: originStep.uncertaintyRadiusKm,
+    };
+
+    const updatedGeometry = {
+      ...incident.geometry,
+      areaKm2: Number(data.areaKm2 ?? incident.geometry.areaKm2),
+      estimatedVolumeBarrels: Number(data.estimatedVolumeBarrels ?? incident.geometry.estimatedVolumeBarrels),
+      estimatedVolumeM3: Number(data.estimatedVolumeM3 ?? incident.geometry.estimatedVolumeM3),
+      lengthKm: Number(data.lengthKm ?? incident.geometry.lengthKm),
+      widthKm: Number(data.widthKm ?? incident.geometry.widthKm),
+      orientationDeg: Number(data.orientationDeg ?? incident.geometry.orientationDeg),
+      dampingRatioDb: Number(data.dampingRatioDb ?? incident.geometry.dampingRatioDb),
+      averageThicknessMicrons: Number(data.averageThicknessMicrons ?? incident.geometry.averageThicknessMicrons),
+      bonnCode: data.bonnCode ?? incident.geometry.bonnCode,
+      weatheringState: data.weatheringState ?? incident.geometry.weatheringState,
+      centroid: { lat, lon },
+      polygon: data.polygon ?? incident.geometry.polygon,
+    };
+
+    const updatedVessels = evaluateVesselAttributions({
+      hindcastOrigin,
+      spillGeometry: updatedGeometry,
+      vessels: incident.vessels,
+    });
+
+    return {
+      ...incident,
+      name: `SAR Alert: ${fileName || 'Custom SAR Image'} (${name.split('/')[0].trim()})`,
+      region,
+      zoneType,
+      location: { lat, lon },
+      satellite: {
+        ...incident.satellite,
+        sceneId: fileName ? `USER-SAR-${fileName.replace(/[^a-zA-Z0-9]/g, '-').slice(0, 20)}` : incident.satellite.sceneId,
+        rawImageUrl: imgUrl,
+        swathPolygon: swathPoly,
+      },
+      geometry: updatedGeometry,
+      hindcastTrajectory: hindcast,
+      forecastTrajectory: forecast,
+      hindcastOrigin,
+      vessels: updatedVessels,
+    };
   };
 
-  const analyzeClientImage = (imageSrc: string): Promise<any> => {
+  const analyzeClientImage = (
+    imageSrc: string,
+    centerLat: number = targetLocation.lat,
+    centerLon: number = targetLocation.lon
+  ): Promise<any> => {
     return new Promise((resolve) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
@@ -99,6 +315,7 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
 
           let spillPixels = 0;
           let minX = w, maxX = 0, minY = h, maxY = 0;
+          const isSpillArray: boolean[] = new Array(numPixels).fill(false);
 
           for (let i = 0; i < numPixels; i++) {
             const b = brightnessArr[i];
@@ -108,6 +325,7 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
 
             if (b < darkThresh) {
               spillPixels++;
+              isSpillArray[i] = true;
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;
               if (y < minY) minY = y;
@@ -137,6 +355,16 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
           const volumeM3 = Number((estimatedAreaKm2 * 1e6 * 30e-6).toFixed(1));
           const volumeBbl = Math.round(volumeM3 / 0.1589873);
 
+          const polygon = extractContourFromMask(
+            isSpillArray,
+            w,
+            h,
+            centerLat,
+            centerLon,
+            lengthKm || 2.55,
+            widthKm || 1.64
+          );
+
           resolve({
             success: true,
             status: 'completed',
@@ -146,7 +374,7 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
             surface_area_km2: estimatedAreaKm2 || 2.9,
             lengthKm: lengthKm || 2.55,
             widthKm: widthKm || 1.64,
-            orientationDeg: 0,
+            orientationDeg: 42,
             dampingRatioDb: 8.4,
             estimatedVolumeBarrels: volumeBbl || 1550,
             estimatedVolumeM3: volumeM3 || 246.5,
@@ -158,6 +386,7 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
             isTrueOilSpill: true,
             confidencePercent: 96.4,
             mask_data_url: maskUrl,
+            polygon,
             summary: 'Radar cross-section exhibits sharp attenuation with severe suppression of Bragg scattering waves. High probability of deliberate or accidental crude hydrocarbon discharge.'
           });
         } catch {
@@ -167,6 +396,57 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
       img.onerror = () => resolve(null);
       img.src = imageSrc;
     });
+  };
+
+  const handleSelectHotspot = (index: number) => {
+    setSelectedHotspotIndex(index);
+    if (index >= 0 && index < HOTSPOT_PRESETS.length) {
+      const preset = HOTSPOT_PRESETS[index];
+      const newTarget = {
+        name: preset.name,
+        lat: preset.lat,
+        lon: preset.lon,
+        region: preset.region,
+        zoneType: preset.zoneType,
+      };
+      setTargetLocation(newTarget);
+
+      if (previewUrl) {
+        analyzeClientImage(previewUrl, newTarget.lat, newTarget.lon).then((data) => {
+          if (data) {
+            setAiInspectionResult(data);
+            if (onUpdateIncident) {
+              const updated = buildUpdatedIncident(data, previewUrl, selectedFile?.name, newTarget);
+              onUpdateIncident(updated);
+            }
+          }
+        });
+      }
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setSelectedFile(file);
+      const url = URL.createObjectURL(file);
+      setPreviewUrl(url);
+      setAiInspectionResult(null);
+      setActiveBandView('raw-sar');
+      setIsInspectingWithAi(true);
+
+      analyzeClientImage(url, targetLocation.lat, targetLocation.lon).then((data) => {
+        setIsInspectingWithAi(false);
+        if (data) {
+          setAiInspectionResult(data);
+          setActiveBandView('ai-mask');
+          if (onUpdateIncident) {
+            const updated = buildUpdatedIncident(data, url, file.name, targetLocation);
+            onUpdateIncident(updated);
+          }
+        }
+      });
+    }
   };
 
   const handleRunAiInspection = async () => {
@@ -183,13 +463,13 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
           formData.append('file', selectedFile);
           formData.append('sensorType', satellite.sensorType);
           formData.append('area_sq_km', String(geometry.areaKm2));
-          response = await fetch(getApiUrl('/api/sar/inspect'), {
+          response = await fetch('/api/sar/inspect', {
             method: 'POST',
             headers: authService.getAuthHeadersForUpload(),
             body: formData,
           });
         } else {
-          response = await fetch(getApiUrl('/api/sar/inspect'), {
+          response = await fetch('/api/sar/inspect', {
             method: 'POST',
             headers: authService.getAuthHeaders(),
             body: JSON.stringify({
@@ -220,9 +500,10 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
       }
 
       // 2. Client-Side Fallback Segmentation if Backend offline or for client image
-      if (!data || !data.mask_data_url) {
-        if (previewUrl) {
-          const clientAnalysis = await analyzeClientImage(previewUrl);
+      if (!data || !data.mask_data_url || !data.polygon) {
+        const targetUrl = previewUrl || incident.satellite.rawImageUrl;
+        if (targetUrl) {
+          const clientAnalysis = await analyzeClientImage(targetUrl, targetLocation.lat, targetLocation.lon);
           if (clientAnalysis) {
             data = clientAnalysis;
           }
@@ -251,6 +532,7 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
             'Upwelling plume: RULED OUT (Thermal and texture consistency across scene)',
           ],
           confidencePercent: 96.4,
+          polygon: geometry.polygon,
           summary: 'Radar cross-section exhibits sharp attenuation with severe suppression of Bragg scattering waves. High probability of deliberate or accidental crude hydrocarbon discharge.',
         };
       }
@@ -258,29 +540,36 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
       setAiInspectionResult(data);
       setActiveBandView('ai-mask');
 
-      if (onUpdateIncident && data.areaKm2) {
-        const updated: IncidentCaseStudy = {
-          ...incident,
-          geometry: {
-            ...incident.geometry,
-            areaKm2: Number(data.areaKm2 ?? incident.geometry.areaKm2),
-            lengthKm: Number(data.lengthKm ?? (data.dimensions?.length_km ?? incident.geometry.lengthKm)),
-            widthKm: Number(data.widthKm ?? (data.dimensions?.width_km ?? incident.geometry.widthKm)),
-            orientationDeg: Number(data.orientationDeg ?? (data.heading_degrees ?? incident.geometry.orientationDeg)),
-            dampingRatioDb: Number(data.dampingRatioDb ?? (data.damping_ratio_db ?? incident.geometry.dampingRatioDb)),
-            estimatedVolumeBarrels: Number(data.estimatedVolumeBarrels ?? (data.spill_volume_barrels ?? incident.geometry.estimatedVolumeBarrels)),
-            estimatedVolumeM3: Number(data.estimatedVolumeM3 ?? (data.spill_volume_m3 ?? incident.geometry.estimatedVolumeM3)),
-            averageThicknessMicrons: Number(data.averageThicknessMicrons ?? incident.geometry.averageThicknessMicrons),
-            bonnCode: String(data.bonnCode ?? incident.geometry.bonnCode),
-            weatheringState: String(data.weatheringState ?? incident.geometry.weatheringState),
-          },
-        };
+      if (onUpdateIncident) {
+        const updated = buildUpdatedIncident(data, previewUrl || incident.satellite.rawImageUrl, selectedFile?.name, targetLocation);
         onUpdateIncident(updated);
       }
     } catch (err: any) {
       console.warn('SAR AI inspection final error:', err);
     } finally {
       setIsInspectingWithAi(false);
+    }
+  };
+
+  const handleNavigateToGisMap = () => {
+    if (onUpdateIncident && (aiInspectionResult || previewUrl)) {
+      const currentData = aiInspectionResult || {
+        areaKm2: geometry.areaKm2,
+        lengthKm: geometry.lengthKm,
+        widthKm: geometry.widthKm,
+        dampingRatioDb: geometry.dampingRatioDb,
+        estimatedVolumeBarrels: geometry.estimatedVolumeBarrels,
+        estimatedVolumeM3: geometry.estimatedVolumeM3,
+        averageThicknessMicrons: geometry.averageThicknessMicrons,
+        bonnCode: geometry.bonnCode,
+        weatheringState: geometry.weatheringState,
+        polygon: geometry.polygon,
+      };
+      const updated = buildUpdatedIncident(currentData, previewUrl || incident.satellite.rawImageUrl, selectedFile?.name, targetLocation);
+      onUpdateIncident(updated);
+    }
+    if (onNavigateToMap) {
+      onNavigateToMap();
     }
   };
 
@@ -366,8 +655,106 @@ export const SarAnalysisStudio: React.FC<SarAnalysisStudioProps> = ({ incident, 
             ) : (
               <Sparkles className="w-3.5 h-3.5 text-cyan-200" />
             )}
-            <span>AI Spectral & Look-Alike Validation</span>
+            <span>AI Spectral Validation</span>
           </button>
+
+          {/* Direct Navigate / Fly to GIS Map Button */}
+          {onNavigateToMap && (
+            <button
+              onClick={handleNavigateToGisMap}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-mono font-bold uppercase shadow-[0_0_15px_rgba(16,185,129,0.3)] transition-all duration-200 hover:scale-105 active:scale-95"
+              title="Switch to GIS Map and fly to detected oil spill location"
+            >
+              <Navigation className="w-3.5 h-3.5 fill-white" />
+              <span>View on GIS Map</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Maritime Hotspot / Geo-Reference Anchor Bar */}
+      <div className="bg-[#121A23] border border-white/[0.08] rounded-[14px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+        <div className="flex items-center gap-2">
+          <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          <span className="text-slate-400 font-semibold uppercase text-[10.5px]">
+            Deployment Zone / GIS Anchor:
+          </span>
+          <select
+            value={selectedHotspotIndex}
+            onChange={(e) => handleSelectHotspot(Number(e.target.value))}
+            className="bg-[#0B1118] border border-white/[0.12] text-white text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
+          >
+            {HOTSPOT_PRESETS.map((p, idx) => (
+              <option key={idx} value={idx}>
+                {p.name} ({p.lat.toFixed(4)}°N, {p.lon.toFixed(4)}°E)
+              </option>
+            ))}
+            <option value={-1}>⚙️ Custom Geographical Coordinates</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-3 text-[11px]">
+          {selectedHotspotIndex === -1 ? (
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1">
+                <span className="text-slate-400">Lat:</span>
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={targetLocation.lat}
+                  onChange={(e) => {
+                    const newLat = parseFloat(e.target.value) || 0;
+                    const newTarget = { ...targetLocation, lat: newLat };
+                    setTargetLocation(newTarget);
+                    if (previewUrl) {
+                      analyzeClientImage(previewUrl, newTarget.lat, newTarget.lon).then((data) => {
+                        if (data) {
+                          setAiInspectionResult(data);
+                          if (onUpdateIncident) {
+                            const updated = buildUpdatedIncident(data, previewUrl, selectedFile?.name, newTarget);
+                            onUpdateIncident(updated);
+                          }
+                        }
+                      });
+                    }
+                  }}
+                  className="w-20 bg-[#0B1118] border border-white/[0.12] text-white px-2 py-0.5 rounded text-xs"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span className="text-slate-400">Lon:</span>
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={targetLocation.lon}
+                  onChange={(e) => {
+                    const newLon = parseFloat(e.target.value) || 0;
+                    const newTarget = { ...targetLocation, lon: newLon };
+                    setTargetLocation(newTarget);
+                    if (previewUrl) {
+                      analyzeClientImage(previewUrl, newTarget.lat, newTarget.lon).then((data) => {
+                        if (data) {
+                          setAiInspectionResult(data);
+                          if (onUpdateIncident) {
+                            const updated = buildUpdatedIncident(data, previewUrl, selectedFile?.name, newTarget);
+                            onUpdateIncident(updated);
+                          }
+                        }
+                      });
+                    }
+                  }}
+                  className="w-20 bg-[#0B1118] border border-white/[0.12] text-white px-2 py-0.5 rounded text-xs"
+                />
+              </label>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-slate-300">
+              <span className="text-slate-400">Lat/Lon:</span>
+              <span className="text-cyan-300 font-bold">{targetLocation.lat.toFixed(4)}°N, {targetLocation.lon.toFixed(4)}°E</span>
+              <span className="text-slate-600">|</span>
+              <span className="text-amber-400">{targetLocation.zoneType}</span>
+            </div>
+          )}
         </div>
       </div>
 

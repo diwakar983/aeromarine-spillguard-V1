@@ -253,7 +253,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // Smoothly flyTo selected Hindcast step when it changes
   useEffect(() => {
-    if (!selectedHindcastStep || !mapInstanceRef.current) return;
+    if (!selectedHindcastStep || !mapInstanceRef.current || !isActive) return;
     try {
       mapInstanceRef.current.flyTo(
         [selectedHindcastStep.position.lat, selectedHindcastStep.position.lon],
@@ -263,7 +263,7 @@ export const MapView: React.FC<MapViewProps> = ({
     } catch (e) {
       console.warn('flyTo hindcast step error:', e);
     }
-  }, [selectedHindcastStep]);
+  }, [selectedHindcastStep, isActive]);
 
   // Live GIS Cursor, Zoom, Projection & TimeZone State
   const [tzMode, setTzMode] = useState<TimeZoneMode>(() => timeService.getTimeZoneMode());
@@ -278,90 +278,147 @@ export const MapView: React.FC<MapViewProps> = ({
     return timeService.subscribe((mode) => setTzMode(mode));
   }, []);
 
-  // Initialize Map Once & Smoothly Update on Case Switch
+  // 1. Initialize Map Once on Component Mount
   useEffect(() => {
     if (!mapContainerRef.current) return;
+    if (mapInstanceRef.current) return;
 
-    if (!mapInstanceRef.current) {
-      if ((mapContainerRef.current as any)._leaflet_id) {
-        delete (mapContainerRef.current as any)._leaflet_id;
-      }
+    if ((mapContainerRef.current as any)._leaflet_id) {
+      delete (mapContainerRef.current as any)._leaflet_id;
+    }
 
-      const map = L.map(mapContainerRef.current, {
-        center: [incident.location?.lat ?? 19.2, incident.location?.lon ?? 71.0],
-        zoom: 10,
-        zoomControl: false,
-        attributionControl: false,
-      });
+    const map = L.map(mapContainerRef.current, {
+      center: [incident.location?.lat ?? 19.2, incident.location?.lon ?? 71.0],
+      zoom: 10,
+      zoomControl: false,
+      attributionControl: false,
+    });
 
-      L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
-      map.attributionControl.addAttribution('NTRO Forensics | Sentinel-1 SAR | AIS MarineTraffic');
+    L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
+    map.attributionControl.addAttribution('NTRO Forensics | Sentinel-1 SAR | AIS MarineTraffic');
 
-      mapInstanceRef.current = map;
-      sarLayerGroupRef.current = L.layerGroup().addTo(map);
-      featuresLayerGroupRef.current = L.layerGroup().addTo(map);
-      vesselsLayerGroupRef.current = L.layerGroup().addTo(map);
-      liveAisLayerGroupRef.current = L.layerGroup().addTo(map);
+    mapInstanceRef.current = map;
+    sarLayerGroupRef.current = L.layerGroup().addTo(map);
+    featuresLayerGroupRef.current = L.layerGroup().addTo(map);
+    vesselsLayerGroupRef.current = L.layerGroup().addTo(map);
+    liveAisLayerGroupRef.current = L.layerGroup().addTo(map);
 
-      // Add Initial Base Tile Layer
-      const cfg = BASEMAP_CONFIGS[baseMapType] || BASEMAP_CONFIGS.satellite;
-      const tileLayer = L.tileLayer(cfg.url, {
-        maxZoom: cfg.maxZoom,
-        subdomains: cfg.subdomains || 'abc',
-        attribution: cfg.attr,
-      });
-      tileLayer.addTo(map);
-      baseTileLayerRef.current = tileLayer;
-      tileLayer.bringToBack();
+    // Add Initial Base Tile Layer
+    const cfg = BASEMAP_CONFIGS[baseMapType] || BASEMAP_CONFIGS.satellite;
+    const tileLayer = L.tileLayer(cfg.url, {
+      maxZoom: cfg.maxZoom,
+      subdomains: cfg.subdomains || 'abc',
+      attribution: cfg.attr,
+    });
+    tileLayer.addTo(map);
+    baseTileLayerRef.current = tileLayer;
+    tileLayer.bringToBack();
 
-      // Initial Coordinates and Zoom Level
+    // Initial Coordinates and Zoom Level
+    setCursorCoords({
+      lat: incident.location?.lat ?? 19.2,
+      lon: incident.location?.lon ?? 71.0,
+    });
+    setZoomLevel(map.getZoom());
+
+    // Live mousemove tracking for high-precision cursor coordinates
+    const handleMouseMove = (e: L.LeafletMouseEvent) => {
       setCursorCoords({
-        lat: incident.location?.lat ?? 19.2,
-        lon: incident.location?.lon ?? 71.0,
+        lat: e.latlng.lat,
+        lon: e.latlng.lng,
       });
-      setZoomLevel(map.getZoom());
+      setIsCursorActive(true);
+    };
 
-      // Live mousemove tracking for high-precision cursor coordinates
-      const handleMouseMove = (e: L.LeafletMouseEvent) => {
-        setCursorCoords({
-          lat: e.latlng.lat,
-          lon: e.latlng.lng,
-        });
-        setIsCursorActive(true);
-      };
+    const handleMouseOut = () => {
+      setIsCursorActive(false);
+    };
 
-      const handleMouseOut = () => {
-        setIsCursorActive(false);
-      };
-
-      const handleZoom = () => {
-        if (!map) return;
+    const handleZoom = () => {
+      if (!map) return;
+      try {
         const currentZoom = map.getZoom();
         setZoomLevel(Math.round(currentZoom * 10) / 10);
-      };
+      } catch (e) {}
+    };
 
-      map.on('mousemove', handleMouseMove);
-      map.on('mouseout', handleMouseOut);
-      map.on('zoom', handleZoom);
-      map.on('zoomend', handleZoom);
+    map.on('mousemove', handleMouseMove);
+    map.on('mouseout', handleMouseOut);
+    map.on('zoom', handleZoom);
+    map.on('zoomend', handleZoom);
 
-      requestAnimationFrame(() => {
-        map?.invalidateSize({ animate: false });
-      });
-    } else {
-      // When switching Active Case Study: smoothly pan/fly to the new target location!
+    requestAnimationFrame(() => {
+      if (mapContainerRef.current && mapContainerRef.current.clientWidth > 0) {
+        try {
+          map.invalidateSize({ animate: false });
+        } catch (e) {}
+      }
+    });
+  }, []);
+
+  // 2. Smoothly Fly to Target Incident Coordinates & Polygon when Active
+  useEffect(() => {
+    if (!isActive || !mapInstanceRef.current || !mapContainerRef.current) return;
+
+    const performFlyTo = () => {
       const map = mapInstanceRef.current;
+      const container = mapContainerRef.current;
+      if (!map || !container || !isActive) return;
+      if (container.clientWidth === 0 || container.clientHeight === 0) return;
+
+      try {
+        map.invalidateSize({ animate: false });
+      } catch (e) {}
+
       const targetLat = incident.location?.lat ?? 19.2;
       const targetLon = incident.location?.lon ?? 71.0;
 
-      map.setView([targetLat, targetLon], 10, { animate: true });
+      if (incident.geometry?.polygon && incident.geometry.polygon.length > 2) {
+        try {
+          const polyBounds = L.latLngBounds(incident.geometry.polygon.map(([la, lo]) => [la, lo]));
+          if (polyBounds.isValid()) {
+            map.flyToBounds(polyBounds.pad(0.85), { duration: 1.4, maxZoom: 13 });
+          } else {
+            map.flyTo([targetLat, targetLon], 11, { duration: 1.4, easeLinearity: 0.25 });
+          }
+        } catch {
+          try {
+            map.flyTo([targetLat, targetLon], 11, { duration: 1.4, easeLinearity: 0.25 });
+          } catch (e) {}
+        }
+      } else {
+        try {
+          map.flyTo([targetLat, targetLon], 11, { duration: 1.4, easeLinearity: 0.25 });
+        } catch (e) {}
+      }
+
       setCursorCoords({ lat: targetLat, lon: targetLon });
 
-      requestAnimationFrame(() => {
-        map.invalidateSize({ animate: false });
-      });
-    }
-  }, [incident.id]);
+      setTimeout(() => {
+        if (mapInstanceRef.current && isActive && container.clientWidth > 0) {
+          try {
+            mapInstanceRef.current.invalidateSize({ animate: false });
+          } catch (e) {}
+        }
+      }, 250);
+    };
+
+    const rId = requestAnimationFrame(performFlyTo);
+    const tId = setTimeout(performFlyTo, 80);
+
+    return () => {
+      cancelAnimationFrame(rId);
+      clearTimeout(tId);
+    };
+  }, [
+    incident.id,
+    incident.location?.lat,
+    incident.location?.lon,
+    incident.geometry?.polygon,
+    incident.satellite?.rawImageUrl,
+    incident.timestamp,
+    isActive,
+  ]);
 
   // Clean up map on unmount
   useEffect(() => {
@@ -383,9 +440,11 @@ export const MapView: React.FC<MapViewProps> = ({
     if (!container) return;
 
     const resizeObserver = new ResizeObserver(() => {
-      if (mapInstanceRef.current) {
+      if (mapInstanceRef.current && isActive && container.clientWidth > 0 && container.clientHeight > 0) {
         requestAnimationFrame(() => {
-          mapInstanceRef.current?.invalidateSize({ animate: false });
+          try {
+            mapInstanceRef.current?.invalidateSize({ animate: false });
+          } catch (e) {}
         });
       }
     });
@@ -394,7 +453,7 @@ export const MapView: React.FC<MapViewProps> = ({
     return () => {
       resizeObserver.disconnect();
     };
-  }, []);
+  }, [isActive]);
 
   // Invalidate map size on layout changes & tab activation (Show Profile, Show Suspects, Demo Mode, 3D Mode, isActive)
   useEffect(() => {
@@ -1083,13 +1142,41 @@ export const MapView: React.FC<MapViewProps> = ({
     });
   }, [liveVessels, layersVisible.liveAis, onSelectLiveVessel]);
 
+  const focusOnSpill = () => {
+    if (!mapInstanceRef.current || !isActive) return;
+    const targetLat = incident.location?.lat ?? 19.2;
+    const targetLon = incident.location?.lon ?? 71.0;
+    if (incident.geometry?.polygon && incident.geometry.polygon.length > 2) {
+      try {
+        const polyBounds = L.latLngBounds(incident.geometry.polygon.map(([la, lo]) => [la, lo]));
+        if (polyBounds.isValid()) {
+          mapInstanceRef.current.flyToBounds(polyBounds.pad(0.85), { duration: 1.4, maxZoom: 13 });
+          return;
+        }
+      } catch (e) {
+        console.warn('focusOnSpill error:', e);
+      }
+    }
+    try {
+      mapInstanceRef.current.flyTo([targetLat, targetLon], 12, { duration: 1.4, easeLinearity: 0.25 });
+    } catch (e) {
+      console.warn('focusOnSpill flyTo error:', e);
+    }
+  };
+
   const fitBoundsToAll = () => {
-    if (!mapInstanceRef.current || !incident.geometry.polygon) return;
-    const bounds = L.latLngBounds(incident.geometry.polygon);
-    incident.vessels.forEach((v) => {
-      v.historyPings.forEach((p) => bounds.extend([p.lat, p.lon]));
-    });
-    mapInstanceRef.current.fitBounds(bounds, { padding: [35, 35] });
+    if (!mapInstanceRef.current || !isActive || !incident.geometry?.polygon) return;
+    try {
+      const bounds = L.latLngBounds(incident.geometry.polygon);
+      incident.vessels?.forEach((v) => {
+        v.historyPings?.forEach((p) => bounds.extend([p.lat, p.lon]));
+      });
+      if (bounds.isValid()) {
+        mapInstanceRef.current.fitBounds(bounds, { padding: [35, 35] });
+      }
+    } catch (e) {
+      console.warn('fitBoundsToAll error:', e);
+    }
   };
 
   const handleZoomIn = () => {

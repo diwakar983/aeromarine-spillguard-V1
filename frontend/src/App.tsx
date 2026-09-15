@@ -15,15 +15,16 @@ import { ForensicDossierModal } from './components/ForensicDossierModal';
 import { UploadCustomDataModal } from './components/UploadCustomDataModal';
 import { EvidenceReportPreviewModal } from './components/EvidenceReportPreviewModal';
 import { GuideModal } from './components/GuideModal';
+import { LoadingScreen } from './components/LoadingScreen';
 import LandingPage from './landing/LandingPage';
 import { mockIncidents } from './data/mockIncidents';
 import { IncidentCaseStudy, AisVessel, MetoceanConditions, LiveAisVessel, DriftTrajectoryStep } from './types';
 import { computeHindcastTrajectory, computeForecastTrajectory } from './services/driftModel';
 import { evaluateVesselAttributions } from './services/aisCorrelation';
 import { fetchLiveAisFeed } from './services/liveAisService';
-import { getApiUrl } from './services/apiConfig';
 
 export default function App() {
+  const [showInitialLoading, setShowInitialLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'landing' | 'command-center'>(() => {
     if (typeof window !== 'undefined') {
       if (window.location.hash === '#command-center') return 'command-center';
@@ -58,11 +59,6 @@ export default function App() {
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  // Pre-warm the Render backend in the background so it is awake when user exports PDF
-  React.useEffect(() => {
-    fetch(getApiUrl('/api/health')).catch(() => {});
   }, []);
 
   // Synchronized step selection handler
@@ -170,17 +166,25 @@ export default function App() {
 
   if (viewMode === 'landing') {
     return (
-      <LandingPage
-        onOpenCommandCenter={() => {
-          setViewMode('command-center');
-          window.location.hash = '#command-center';
-        }}
-      />
+      <>
+        {showInitialLoading && (
+          <LoadingScreen onFinish={() => setShowInitialLoading(false)} durationMs={2600} />
+        )}
+        <LandingPage
+          onOpenCommandCenter={() => {
+            setViewMode('command-center');
+            window.location.hash = '#command-center';
+          }}
+        />
+      </>
     );
   }
 
   return (
     <div className={`flex flex-col h-screen w-screen overflow-hidden bg-[#0B1118] text-slate-100 font-sans select-none ${isDemoMode ? 'demo-mode' : ''}`}>
+      {showInitialLoading && (
+        <LoadingScreen onFinish={() => setShowInitialLoading(false)} durationMs={2600} />
+      )}
       {/* Top Navbar */}
       <Navbar
         incidents={incidents}
@@ -252,10 +256,14 @@ export default function App() {
               incident={activeIncident}
               onUpdateIncident={(updated) => {
                 setActiveIncident(updated);
-                setIncidents((prev) =>
-                  prev.map((inc) => (inc.id === updated.id ? updated : inc))
-                );
+                setIncidents((prev) => {
+                  const exists = prev.some((inc) => inc.id === updated.id);
+                  return exists
+                    ? prev.map((inc) => (inc.id === updated.id ? updated : inc))
+                    : [updated, ...prev];
+                });
               }}
+              onNavigateToMap={() => setActiveTab('gis-map')}
             />
           </div>
         )}
